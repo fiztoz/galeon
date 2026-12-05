@@ -1,6 +1,15 @@
 //! Strict OpenSSH known-host verification shared by native SSH clients.
 
+use base64::{engine::general_purpose::STANDARD_NO_PAD, Engine as _};
+use sha2::{Digest, Sha256};
 use std::path::PathBuf;
+
+fn fingerprint(host_key: &[u8]) -> String {
+    format!(
+        "SHA256:{}",
+        STANDARD_NO_PAD.encode(Sha256::digest(host_key))
+    )
+}
 
 fn known_hosts_path() -> Result<PathBuf, String> {
     dirs::home_dir()
@@ -23,15 +32,15 @@ pub fn verify(session: &ssh2::Session, host: &str, port: u16, subject: &str) -> 
     known_hosts
         .read_file(&path, ssh2::KnownHostFileKind::OpenSSH)
         .map_err(|e| format!("Could not read ~/.ssh/known_hosts: {}", e))?;
-    let (host_key, _) = session
+    let (host_key, key_type) = session
         .host_key()
         .ok_or_else(|| format!("{} did not provide a host key.", subject))?;
 
     match known_hosts.check_port(host, port, host_key) {
         ssh2::CheckResult::Match => Ok(()),
         ssh2::CheckResult::Mismatch => Err(format!(
-            "{} host key changed. Refusing to connect; verify the server and update ~/.ssh/known_hosts deliberately.",
-            subject
+            "{subject} host key mismatch. Received {key_type:?} {}. Refusing to connect. Verify this fingerprint with the server administrator before changing ~/.ssh/known_hosts.",
+            fingerprint(host_key)
         )),
         ssh2::CheckResult::NotFound => Err(format!(
             "{} is not trusted yet. Connect once with OpenSSH to add it to ~/.ssh/known_hosts.",
@@ -40,5 +49,21 @@ pub fn verify(session: &ssh2::Session, host: &str, port: u16, subject: &str) -> 
         ssh2::CheckResult::Failure => {
             Err(format!("Could not verify the {} host key.", subject.to_lowercase()))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fingerprint_matches_openssh_for_synthetic_ed25519_blob() {
+        let mut blob = b"\x00\x00\x00\x0bssh-ed25519\x00\x00\x00\x20".to_vec();
+        blob.extend(0u8..32);
+        // Reference output from ssh-keygen -lf for the same public blob.
+        assert_eq!(
+            fingerprint(&blob),
+            "SHA256:ZkAslGjFiUHdGf/WUL8rQvkib4PTvQatUV0OUQSncCA"
+        );
     }
 }
