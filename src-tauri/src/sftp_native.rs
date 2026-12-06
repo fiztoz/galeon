@@ -108,11 +108,8 @@ impl NativeSftpSession {
         })?;
         let mut session = ssh2::Session::new().map_err(|e| format!("SSH session fail: {}", e))?;
         session.set_tcp_stream(tcp.try_clone().map_err(|e| e.to_string())?);
-        session
-            .handshake()
-            .map_err(|e| format!("SSH handshake fail: {}", e))?;
-        crate::ssh_known_hosts::verify(
-            &session,
+        crate::ssh_known_hosts::handshake_and_verify(
+            &mut session,
             config.known_host.as_deref().unwrap_or(&config.host),
             config.known_host_port.unwrap_or(config.port),
             "SFTP server",

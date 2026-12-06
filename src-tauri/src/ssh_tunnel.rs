@@ -480,10 +480,12 @@ fn connect_password_session(
     let mut session =
         ssh2::Session::new().map_err(|e| format!("Could not create SSH tunnel session: {}", e))?;
     session.set_tcp_stream(tcp);
-    session
-        .handshake()
-        .map_err(|e| format!("SSH tunnel handshake failed: {}", e))?;
-    crate::ssh_known_hosts::verify(&session, &config.host, config.port, "SSH tunnel server")?;
+    crate::ssh_known_hosts::handshake_and_verify(
+        &mut session,
+        &config.host,
+        config.port,
+        "SSH tunnel server",
+    )?;
     session
         .userauth_password(&config.username, password)
         .map_err(|_| {

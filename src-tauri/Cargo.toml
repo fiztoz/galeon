@@ -35,6 +35,7 @@ md5 = "0.8"
 # SHA-256 for the profile-import TOCTOU hash. MD5 is a live collision primitive;
 # the file is capped at 5 MiB so the stronger hash costs nothing.
 sha2 = "0.11"
+base64 = "0.22"
 dirs = "7.0"
 notify = "8.2.0"
 aws-config = "1.12.0"
