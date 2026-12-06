@@ -142,7 +142,7 @@ Simpler setup, but less secure than SSH keys.
 
 ### "Host key verification failed"
 
-Galeon checks the server key against `~/.ssh/known_hosts` before it sends your password.
+If the server offers several key types, Galeon prefers a saved ED25519 key when supported, then other saved modern key types. It still checks the exact key against `~/.ssh/known_hosts` before it sends your password; it never adds or replaces an entry automatically.
 
 - **Not trusted yet:** Confirm the expected fingerprint with the server administrator through a trusted channel. Connect once with OpenSSH to the same host and port, and accept only the verified key.
 - **Key mismatch:** Do not remove a working entry or disable verification. If Terminal works, run `sftp -v -o StrictHostKeyChecking=yes -P 22 username@server.example.com` (substitute your host, port, and user). Compare its `Server host key:` fingerprint with the one in Galeon’s warning. Different clients can negotiate different key types; ask the administrator to verify the specific key Galeon received before changing anything.
