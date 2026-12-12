@@ -6,7 +6,7 @@ authors = ["Hanafee Hama"]
 license = "MIT"
 repository = "https://github.com/fiztoz/galeon"
 edition = "2021"
-rust-version = "1.94.1"
+rust-version = "1.95"
 
 [lib]
 name = "galeon_lib"
@@ -23,7 +23,7 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = { version = "1", features = ["full"] }
 tokio-util = { version = "0.7", features = ["rt"] }
-opendal = { version = "0.59", features = ["services-s3", "services-azblob", "services-gcs", "services-webdav", "executors-tokio", "layers-throttle"] }
+opendal = { version = "0.60", features = ["services-s3", "services-azblob", "services-gcs", "services-webdav", "executors-tokio", "layers-throttle"] }
 ssh2 = { version = "0.9", features = ["vendored-openssl"] }
 suppaftp = { version = "^13.1.0", features = ["native-tls"] }
 uuid = { version = "1.8", features = ["v4", "serde"] }
@@ -49,7 +49,7 @@ urlencoding = "2"
 # Match opendal-http-transport-reqwest's reqwest major so the custom TLS-bypass
 # client converts into ReqwestTransport without a second HTTP stack.
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "stream", "charset"] }
-opendal-http-transport-reqwest = "0.59"
+opendal-http-transport-reqwest = "0.60"
 
 # keyring enables exactly one native credential store per OS. Unconditionally
 # listing apple-native + sync-secret-service would drop Linux's dbus stack into

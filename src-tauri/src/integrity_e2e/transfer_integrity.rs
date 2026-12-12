@@ -44,7 +44,7 @@ async fn test_tier1_ssl_bypass_custom_transport_roundtrip() {
     let ctx = TestContext::setup("tier1_ssl_bypass").await;
     let state = ctx.app.state::<GaleonEngine>();
 
-    // Same endpoint with the TLS bypass engaged: exercises the OpenDAL 0.59
+    // Same endpoint with the TLS bypass engaged: exercises the OpenDAL 0.60
     // transport swap (`with_context` + layer replay) and the custom reqwest
     // fetch path end to end. Plain-http MinIO accepts the connection either
     // way; the point is the bypass operator itself round-trips bytes.

@@ -123,7 +123,7 @@ visibility or transferring it is a separate, explicit action. Keep the bundle id
 
 ## Local builds (development verification, not the release publishing path)
 
-Requirements: macOS, Xcode Command Line Tools, Rust **1.94.1+** with Cargo, Bun,
+Requirements: macOS, Xcode Command Line Tools, Rust **1.95+** with Cargo, Bun,
 Node.js **22.12+** (or a compatible newer release), and Python **3.11+** for release
 tooling tests. See [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 When using rustup, install the targets needed for your build:
