@@ -588,9 +588,11 @@ pub async fn get_protocol_capabilities(protocol: String) -> Result<ProtocolCapab
             supports_bucket_concept: false,
             supports_bulk_delete: false,
         }),
-        // Verified against the OpenDAL 0.59 service sources: azblob and gcs
+        // Verified against the OpenDAL 0.60 service sources: azblob and gcs
         // set `write_can_multi` (parallel multipart) and implement `sign`
         // (presigned URLs); azblob batches deletes (256-op limit), gcs (100).
+        // Azblob presigns with a shared key on a host-style endpoint or with a
+        // SAS token; path-style endpoints (Azurite) without SAS get Unsupported.
         // WebDAV is single-stream write, single delete, unsigned.
         "webdav" => Ok(ProtocolCapabilities {
             supports_presigned_urls: false,
@@ -640,7 +642,7 @@ mod tests {
         assert!(azure.supports_multipart);
         assert!(azure.supports_bucket_concept);
         assert!(azure.supports_bulk_delete);
-        // Azblob exposes no default storage class in OpenDAL 0.59.
+        // Azblob exposes no default storage class in OpenDAL 0.60.
         assert!(!azure.supports_storage_class);
 
         let gcs = get_protocol_capabilities("gcs".to_string()).await.unwrap();

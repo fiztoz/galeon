@@ -74,7 +74,7 @@ artifacts.
 
 ## Development
 
-Install **Rust 1.94.1+ / Cargo**, **Bun**, and **Node.js 22.12+** (or a compatible newer
+Install **Rust 1.95+ / Cargo**, **Bun**, and **Node.js 22.12+** (or a compatible newer
 release) first. On macOS you also need **Xcode Command Line Tools**; on Windows use
 the **MSVC** Rust toolchain with **VS Build Tools**, the **WebView2 Runtime**, and
 **Strawberry Perl** (needed to compile the vendored OpenSSL in the SFTP/SSH stack).

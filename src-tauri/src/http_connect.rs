@@ -88,6 +88,25 @@ pub fn sanitize_webdav_connection(
     Ok((endpoint, username, password))
 }
 
+/// Configure the WebDAV service builder from sanitized connection fields.
+///
+/// OpenDAL 0.60 lists recursively with `PROPFIND Depth: infinity` by default,
+/// which Apache mod_dav's default config, nginx and ownCloud reject (403/412).
+/// Disabling it keeps the `Depth: 1` tree walk that 0.59 used for sync, folder
+/// sizes, recursive delete and folder rename.
+fn webdav_builder(endpoint: &str, username: Option<&str>, password: Option<&str>) -> Webdav {
+    let mut builder = Webdav::default()
+        .endpoint(endpoint)
+        .disable_depth_infinity(true);
+    if let Some(user) = username {
+        builder = builder.username(user);
+    }
+    if let Some(pw) = password {
+        builder = builder.password(pw);
+    }
+    builder
+}
+
 pub async fn open_webdav_operator(
     params: WebdavConnectParams,
     layers: OperatorLayerConfig,
@@ -98,15 +117,7 @@ pub async fn open_webdav_operator(
         params.username.clone(),
         params.password.clone(),
     )?;
-
-    let mut builder = Webdav::default();
-    builder = builder.endpoint(&endpoint);
-    if let Some(ref user) = username {
-        builder = builder.username(user);
-    }
-    if let Some(ref pw) = password {
-        builder = builder.password(pw);
-    }
+    let builder = webdav_builder(&endpoint, username.as_deref(), password.as_deref());
 
     finish_operator(
         builder,
@@ -361,6 +372,17 @@ mod tests {
         );
         assert!(username.is_none());
         assert!(password.is_none());
+    }
+
+    #[test]
+    fn webdav_builder_keeps_depth_one_recursive_listing() {
+        use opendal::raw::Service;
+        // With native recursion off, OpenDAL's simulate layer walks the tree
+        // with `Depth: 1` instead of sending `Depth: infinity`.
+        let service = webdav_builder("http://localhost:8080", Some("me"), Some("pw"))
+            .build()
+            .unwrap();
+        assert!(!service.capability().list_with_recursive());
     }
 
     #[test]
