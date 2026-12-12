@@ -1,4 +1,44 @@
-## [Unreleased]
+## [1.0.0-alpha.10] - 2026-12-12
+
+### Fixed
+
+- **An SSH host-key mismatch names the key Galeon received.** The refusal now
+  shows the key type and its `SHA256:` fingerprint, in the format
+  `ssh-keygen -l` prints, so you can compare it with the fingerprint from the
+  server administrator or from `sftp -v` before changing `~/.ssh/known_hosts`.
+  The SFTP setup guide now says to verify that fingerprint instead of deleting
+  the saved entry.
+- **SSH asks for the host-key type you already trust.** A server can offer
+  several host-key types (ED25519, ECDSA, RSA). Galeon now puts the types saved
+  for that host and port in `~/.ssh/known_hosts` first, so a server that also
+  has an RSA key no longer fails against a saved ED25519 entry. The exact
+  `known_hosts` check still runs after the handshake and before any password or
+  key is sent, for SFTP and for native SSH tunnels.
+
+### Changed
+
+- **OpenDAL 0.60** for S3, WebDAV, Azure Blob and GCS. WebDAV keeps the
+  `Depth: 1` folder walk for recursive listing (sync, folder sizes, recursive
+  delete, folder rename): 0.60 defaults to `Depth: infinity`, which Apache
+  mod_dav's default config, nginx and ownCloud reject. Azure Blob shared links
+  need a host-style endpoint, such as the default
+  `<account>.blob.core.windows.net`; with a path-style endpoint such as
+  Azurite, creating a link shows an error instead of returning a link with a
+  bad signature.
+- Tauri 2.13 (API, CLI and runtime), the dialog plugin 2.9, Vite 8.4.1, and
+  suppaftp 13.1 for FTP/FTPS, among other dependency updates.
+- Building from source needs Rust 1.95 or newer (was 1.94.1).
+
+### Security
+
+- Update `rsa` to 0.10.0 through OpenDAL's move to reqsign 4, addressing
+  GHSA-c38w-74pg-36hr (Marvin attack: timing side channel in RSA operations).
+- Update `cookie` to 0.18.3, used by Tauri, addressing GHSA-8wcq-xq25-7fhm
+  (private-cookie nonces can repeat in processes that fork).
+- Update `glib` to 0.22.11 in the Linux build, addressing
+  GHSA-wrw7-89jp-8q8g (unsound `VariantStrIter` iterator implementations).
+
+## [1.0.0-alpha.9] - 2026-10-25
 
 ### Added
 
