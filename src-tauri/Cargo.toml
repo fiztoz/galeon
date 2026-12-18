@@ -37,7 +37,7 @@ md5 = "0.8"
 sha2 = "0.11"
 base64 = "0.23"
 dirs = "7.0"
-notify = "8.2.0"
+notify = "9.0.0"
 aws-config = "1.12.0"
 aws-credential-types = "1"
 # 1.145+ uses patched lru; `rustls` would re-enable the legacy Hyper 0.14 stack.
