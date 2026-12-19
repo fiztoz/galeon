@@ -67,6 +67,7 @@ export const SshKeyHelper: React.FC<SshKeyHelperProps> = ({ onKeyGenerated, onCl
                         />
                     </div>
                     <button
+                        type="button"
                         onClick={handleGenerateKey}
                         className="w-full py-2 bg-gale-teal text-on-accent hover:bg-deep-current hover:text-white rounded text-sm font-semibold transition-all shadow-sm"
                     >
@@ -97,6 +98,7 @@ export const SshKeyHelper: React.FC<SshKeyHelperProps> = ({ onKeyGenerated, onCl
                                 className="w-full h-20 px-3 py-2 bg-zinc-900 border border-zinc-700 rounded text-xs text-zinc-300 font-mono"
                             />
                             <button
+                                type="button"
                                 onClick={handleCopyPublicKey}
                                 className="absolute top-2 right-2 p-1 hover:bg-zinc-800 rounded"
                                 aria-label={copied ? 'Copied public key' : 'Copy public key'}
@@ -116,12 +118,14 @@ export const SshKeyHelper: React.FC<SshKeyHelperProps> = ({ onKeyGenerated, onCl
                     </div>
                     <div className="flex space-x-2">
                         <button
+                            type="button"
                             onClick={handleCopyPublicKey}
                             className="flex-1 py-2 bg-raised hover:bg-raised-hover rounded text-sm"
                         >
                             {copied ? 'Copied!' : 'Copy Public Key'}
                         </button>
                         <button
+                            type="button"
                             onClick={handleUseKey}
                             className="flex-1 py-2 bg-gale-teal text-on-accent hover:bg-deep-current hover:text-white rounded text-sm font-semibold transition-colors"
                         >
@@ -140,12 +144,14 @@ export const SshKeyHelper: React.FC<SshKeyHelperProps> = ({ onKeyGenerated, onCl
                     <p className="text-xs text-status-danger mb-3">{error}</p>
                     <div className="flex space-x-2">
                         <button
+                            type="button"
                             onClick={() => setStep('intro')}
                             className="flex-1 py-2 bg-raised hover:bg-raised-hover rounded text-sm"
                         >
                             Try Again
                         </button>
                         <button
+                            type="button"
                             onClick={onClose}
                             className="flex-1 py-2 bg-zinc-800 hover:bg-zinc-700 rounded text-sm"
                         >

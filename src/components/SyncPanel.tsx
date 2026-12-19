@@ -1,5 +1,6 @@
 import { Select } from './Select';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
+import { ModalSurface } from './ModalSurface';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -115,6 +116,7 @@ export function SyncPanel({
   const [applyError, setApplyError] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [syncProgress, setSyncProgress] = useState<{ done: number; total: number } | null>(null);
+  const titleId = useId();
 
   // ── Save-profile state ──────────────────────────────────────────────────
   const [saveProfileName, setSaveProfileName] = useState('');
@@ -414,14 +416,20 @@ export function SyncPanel({
   }
 
   // ── Render ───────────────────────────────────────────────────────────────
+  // While an apply runs, Escape and Close do nothing: the run can't be walked
+  // away from mid-way, and the panel closes itself when it finishes.
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
-      <div className="bg-zinc-900 border border-zinc-800 galeon-modal-panel rounded-xl shadow-2xl flex flex-col w-[720px] max-h-[88vh]">
+    <ModalSurface
+      labelledBy={titleId}
+      onClose={applyLoading ? undefined : onClose}
+      className="w-[720px] p-0 bg-zinc-900 border border-zinc-800 galeon-modal-panel rounded-xl shadow-2xl"
+    >
+      <div className="flex flex-col max-h-[calc(100dvh-104px)]">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 shrink-0">
           <div className="flex items-center space-x-3">
             <RefreshCw className="w-5 h-5 text-gale-teal" />
-            <h2 className="text-lg font-semibold">Sync</h2>
+            <h2 id={titleId} className="text-lg font-semibold">Sync</h2>
             {/* Tab strip */}
             <div className="flex items-center space-x-1 ml-4">
               {(['form', 'diff', 'profiles'] as PanelView[]).map((v) => (
@@ -442,9 +450,12 @@ export function SyncPanel({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-zinc-400 hover:text-zinc-200 transition-colors"
-            title="Close"
+            disabled={applyLoading}
+            className="text-zinc-400 hover:text-zinc-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            title={applyLoading ? 'Sync is running' : 'Close'}
+            aria-label="Close sync"
           >
             <X className="w-5 h-5" />
           </button>
@@ -864,6 +875,6 @@ export function SyncPanel({
           )}
         </div>
       </div>
-    </div>
+    </ModalSurface>
   );
 }

@@ -81,7 +81,8 @@ function App() {
   const [syncRunNow, setSyncRunNow] = useState(false);
 
   // Phase 12 — scheduled sync run notifications
-  const [scheduleToast, setScheduleToast] = useState<string | null>(null);
+  /** One short-lived notice in the corner: scheduled-run results, auto-saved profiles. */
+  const [appToast, setAppToast] = useState<string | null>(null);
 
   // Background delete job progress
   const [deleteProgress, setDeleteProgress] = useState<DeleteProgress | null>(null);
@@ -306,7 +307,8 @@ function App() {
     await loadSyncProfiles();
   };
 
-  const handleConnected = async (sessionId: string, bucket: string, profileId?: string, protocol?: StorageProtocol) => {
+  const handleConnected = async (sessionId: string, bucket: string, profileId?: string, protocol?: StorageProtocol, savedAsName?: string) => {
+    if (savedAsName) setAppToast(`Saved this connection as “${savedAsName}”.`);
     // Fetch protocol capabilities
     let capabilities: ProtocolCapabilities | undefined;
     try {
@@ -662,17 +664,17 @@ function App() {
       } else {
         message = `Scheduled sync "${name}" completed successfully`;
       }
-      setScheduleToast(message);
+      setAppToast(message);
       loadSyncProfiles();
     });
     return () => { sub.then((un) => un()).catch(() => {}); };
   }, []);
 
   useEffect(() => {
-    if (!scheduleToast) return;
-    const timer = setTimeout(() => setScheduleToast(null), 5000);
+    if (!appToast) return;
+    const timer = setTimeout(() => setAppToast(null), 5000);
     return () => clearTimeout(timer);
-  }, [scheduleToast]);
+  }, [appToast]);
 
   useEffect(() => {
     const unsub = listen<DeleteProgress>('delete-progress', (ev) => {
@@ -860,9 +862,9 @@ function App() {
         />
       )}
 
-      {scheduleToast && (
-        <div className="fixed bottom-6 right-6 z-50 max-w-sm px-4 py-3 rounded-lg border border-zinc-700 bg-zinc-900 text-sm text-zinc-200 shadow-xl">
-          {scheduleToast}
+      {appToast && (
+        <div role="status" className="fixed bottom-6 right-6 z-50 max-w-sm px-4 py-3 rounded-lg border border-zinc-700 bg-zinc-900 text-sm text-zinc-200 shadow-xl">
+          {appToast}
         </div>
       )}
 

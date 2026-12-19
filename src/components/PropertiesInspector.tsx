@@ -1,5 +1,5 @@
 import { Select } from './Select';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
 import { X, FileText, Folder, Database, Tag, Clock, HardDrive, Loader2, AlertCircle, Save, ShieldCheck, Copy, Check, Eye, ExternalLink } from 'lucide-react';
@@ -264,6 +264,32 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = ({
   mode = 'properties',
 }) => {
   const previewOnly = mode === 'preview';
+  const titleId = useId();
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  // The parent passes a fresh closure each render; the effect below must only
+  // run when `open` flips, or it would steal focus on every re-render.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // Drawer keyboard contract: focus moves in when it opens, Escape closes it,
+  // and focus goes back to whatever opened it.
+  useEffect(() => {
+    if (!open) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    closeButtonRef.current?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
+        onCloseRef.current();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      previousFocus?.focus();
+    };
+  }, [open]);
+
   const [metadata, setMetadata] = useState<ObjectMetadataInfo | null>(null);
   const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -453,6 +479,8 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = ({
       <div
         inert={!open}
         aria-hidden={!open}
+        role="dialog"
+        aria-labelledby={titleId}
         className={`fixed top-0 right-0 h-full w-96 max-w-full z-40 flex flex-col bg-zinc-900 border-l border-zinc-800 shadow-2xl transition-transform duration-200 ${
           open ? 'translate-x-0' : 'translate-x-full'
         }`}
@@ -465,14 +493,16 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = ({
             ) : (
               <FileText className="w-4 h-4 text-gale-teal shrink-0" />
             )}
-            <h2 className="text-sm font-semibold text-zinc-200 truncate" title={object?.name ?? ''}>
+            <h2 id={titleId} className="text-sm font-semibold text-zinc-200 truncate" title={object?.name ?? ''}>
               {object?.name ?? (previewOnly ? 'Preview' : 'Properties')}
             </h2>
           </div>
           <button
+            ref={closeButtonRef}
+            type="button"
             onClick={onClose}
             className="text-zinc-400 hover:text-zinc-200 transition-colors p-1 rounded hover:bg-zinc-800 shrink-0"
-            aria-label="Close"
+            aria-label={previewOnly ? 'Close preview' : 'Close properties'}
           >
             <X className="w-4 h-4" />
           </button>
