@@ -41,6 +41,8 @@ export function SettingsPanel({ open, onClose, onShowOnboarding, themeMode, onTh
   const [credentialStatus, setCredentialStatus] = useState<CredentialUnlockStatus | null>(null);
   const [locking, setLocking] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [lockError, setLockError] = useState<string | null>(null);
+  const [onboardingError, setOnboardingError] = useState<string | null>(null);
   const [migratingCredentials, setMigratingCredentials] = useState(false);
   const [migrationResult, setMigrationResult] = useState<CredentialMigrationResult | null>(null);
   const [migrationError, setMigrationError] = useState<string | null>(null);
@@ -64,11 +66,13 @@ export function SettingsPanel({ open, onClose, onShowOnboarding, themeMode, onTh
 
   const handleLockCredentials = async () => {
     setLocking(true);
+    setLockError(null);
     try {
       await invoke('lock_credentials_now');
       await refreshStatus();
     } catch (err) {
       console.error('Failed to lock credentials:', err);
+      setLockError(`Couldn't lock credentials: ${String(err)}`);
     } finally {
       setLocking(false);
     }
@@ -76,12 +80,14 @@ export function SettingsPanel({ open, onClose, onShowOnboarding, themeMode, onTh
 
   const handleShowOnboarding = async () => {
     setResetting(true);
+    setOnboardingError(null);
     try {
       await invoke('reset_onboarding');
       onClose();
       onShowOnboarding();
     } catch (err) {
       console.error('Failed to reset onboarding:', err);
+      setOnboardingError(`Couldn't reset onboarding: ${String(err)}`);
     } finally {
       setResetting(false);
     }
@@ -198,6 +204,7 @@ export function SettingsPanel({ open, onClose, onShowOnboarding, themeMode, onTh
                 {locking ? 'Locking…' : 'Lock credentials now'}
               </button>
             </div>
+            {lockError && <p role="alert" className="mt-2 text-xs text-status-danger">{lockError}</p>}
             <div className="mt-3 p-3 rounded-lg bg-zinc-950/50 border border-zinc-800">
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -247,6 +254,7 @@ export function SettingsPanel({ open, onClose, onShowOnboarding, themeMode, onTh
               aria-label="Theme"
               className="inline-flex rounded-lg border border-zinc-700 bg-zinc-950/50 p-1"
             >
+              {/* Roving focus, as a radio group expects: Tab lands on the chosen theme and the arrow keys move the choice. */}
               {THEME_MODES.map((mode) => {
                 const Icon = mode === 'light' ? Sun : mode === 'dark' ? Moon : Monitor;
                 const selected = mode === themeMode;
@@ -256,7 +264,20 @@ export function SettingsPanel({ open, onClose, onShowOnboarding, themeMode, onTh
                     type="button"
                     role="radio"
                     aria-checked={selected}
+                    tabIndex={selected ? 0 : -1}
                     onClick={() => onThemeModeChange(mode)}
+                    onKeyDown={(e) => {
+                      const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1
+                        : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+                      if (!step) return;
+                      e.preventDefault();
+                      const index = THEME_MODES.indexOf(mode);
+                      const nextIndex = (index + step + THEME_MODES.length) % THEME_MODES.length;
+                      onThemeModeChange(THEME_MODES[nextIndex]);
+                      e.currentTarget.parentElement
+                        ?.querySelectorAll<HTMLButtonElement>('[role="radio"]')
+                        [nextIndex]?.focus();
+                    }}
                     className={`flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md transition-colors ${
                       selected
                         ? 'bg-gale-teal/15 text-gale-teal'
@@ -270,7 +291,7 @@ export function SettingsPanel({ open, onClose, onShowOnboarding, themeMode, onTh
               })}
             </div>
             <p className="mt-2 text-xs text-zinc-500">
-              System follows your macOS appearance and updates while Galeon is open.
+              System follows your operating system's light or dark setting and updates while Galeon is open.
             </p>
           </section>
 
@@ -288,6 +309,7 @@ export function SettingsPanel({ open, onClose, onShowOnboarding, themeMode, onTh
             >
               {resetting ? 'Resetting…' : 'Show onboarding again'}
             </button>
+            {onboardingError && <p role="alert" className="mt-2 text-xs text-status-danger">{onboardingError}</p>}
           </section>
         </div>
       </div>
