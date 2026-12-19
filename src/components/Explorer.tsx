@@ -16,6 +16,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useFolderSizes } from '../hooks/useFolderSizes';
 import { save, open } from '@tauri-apps/plugin-dialog';
 import { useUploadPipeline, type PendingConflict } from '../hooks/useUploadPipeline';
+import { planFolderDownload } from '../folderDownload';
 import { Folder, File, ChevronRight, Download, Upload, Plus, Trash2, Loader2, AlertTriangle, Search, RotateCw, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react';
 import { ProtocolCapabilities, GaleonObject, StorageProtocol } from '../types';
 import {
@@ -189,13 +190,20 @@ export const Explorer: React.FC<ExplorerProps> = ({
     if (localPath) {
       const conflicts: PendingConflict[] = [];
       const noConflict: Array<{remoteKey: string, localPath: string}> = [];
-      let folderCount = 0;
+      const failedFolders: string[] = [];
       
       for (const key of selectedItems) {
         const obj = objects.find(o => o.fullKey === key);
         if (obj) {
           if (obj.objectType === 'folder') {
-            folderCount++;
+            try {
+              const plan = await planFolderDownload(sessionId, obj, localPath, checkFileExists);
+              noConflict.push(...plan.ready);
+              conflicts.push(...plan.conflicts);
+            } catch (err) {
+              console.error(err);
+              failedFolders.push(obj.name);
+            }
           } else {
             const fileName = obj.name;
             const fullPath = localPath.endsWith('/') ? localPath + fileName : localPath + '/' + fileName;
@@ -209,9 +217,8 @@ export const Explorer: React.FC<ExplorerProps> = ({
         }
       }
       
-      // Show warning if folders were selected
-      if (folderCount > 0) {
-        setError(`${folderCount} folder(s) skipped. Folders cannot be downloaded.`);
+      if (failedFolders.length > 0) {
+        setError(`Couldn't list ${failedFolders.join(', ')} for download.`);
       }
       
       // Start downloads without conflicts
@@ -339,10 +346,27 @@ export const Explorer: React.FC<ExplorerProps> = ({
     typeAhead: { names: filteredObjects.map((obj) => obj.name), state: typeAheadRef },
   });
 
+  /** Queue every file of a remote folder under `destination`, keeping its tree. */
+  const downloadFolderTo = async (obj: GaleonObject, destination: string) => {
+    try {
+      const plan = await planFolderDownload(sessionId, obj, destination, checkFileExists);
+      if (plan.ready.length === 0 && plan.conflicts.length === 0) {
+        setError(`${obj.name} is empty, so there is nothing to download.`);
+        return;
+      }
+      plan.ready.forEach((item) => onInitiateDownload(item.remoteKey, item.localPath));
+      if (plan.conflicts.length > 0) startConflictCheck(plan.conflicts);
+    } catch (err) {
+      setError(`Couldn't list ${obj.name} for download: ${String(err)}`);
+    }
+  };
+
   const handleDownload = async (obj: GaleonObject) => {
     if (obj.objectType === 'folder') {
-      setError('Folders cannot be downloaded. Please download individual files instead.');
       setActiveMenu(null);
+      const selected = await open({ title: `Download ${obj.name} to`, directory: true, multiple: false });
+      const destination = Array.isArray(selected) ? selected[0] : selected;
+      if (destination) await downloadFolderTo(obj, destination);
       return;
     }
     try {
@@ -363,7 +387,12 @@ export const Explorer: React.FC<ExplorerProps> = ({
 
   /** Download a single file directly to downloadDestination without a dialog. */
   const handleDownloadHere = async (obj: GaleonObject) => {
-    if (obj.objectType === 'folder' || !downloadDestination) return;
+    if (!downloadDestination) return;
+    if (obj.objectType === 'folder') {
+      setActiveMenu(null);
+      await downloadFolderTo(obj, downloadDestination);
+      return;
+    }
     const sep = downloadDestination.endsWith('/') ? '' : '/';
     const fullPath = downloadDestination + sep + obj.name;
     const fileExists = await checkFileExists(fullPath);
