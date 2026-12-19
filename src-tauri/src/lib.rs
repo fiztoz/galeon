@@ -172,6 +172,7 @@ pub fn run() {
             verify_local_matches_remote,
             compute_sync_diff,
             execute_sync_plan,
+            cancel_sync_run,
             get_sync_profiles,
             get_sync_runs,
             clear_sync_runs,

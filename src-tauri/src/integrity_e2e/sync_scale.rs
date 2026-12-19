@@ -322,6 +322,7 @@ async fn test_tier4_s05_execute_sync_plan_reports_real_transfer_outcomes() {
         None,
         None,
         None,
+        None,
     )
     .await
     .unwrap();
@@ -395,6 +396,7 @@ async fn test_tier4_s09_manual_plan_runs_are_recorded_in_history() {
         None,
         Some("sp-manual".to_string()),
         Some("Nightly backup".to_string()),
+        None,
     )
     .await
     .unwrap();
@@ -408,6 +410,7 @@ async fn test_tier4_s09_manual_plan_runs_are_recorded_in_history() {
         true,
         empty_local,
         "tier4_s09".to_string(),
+        None,
         None,
         None,
         None,
