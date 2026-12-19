@@ -1,6 +1,7 @@
 import { Select } from './Select';
 import { useId, useState } from 'react';
 import { ModalSurface } from './ModalSurface';
+import { IconButton } from './IconButton';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
@@ -399,20 +400,20 @@ export const ShareLinkDialog: React.FC<ShareLinkDialogProps> = ({
               readOnly
               className="flex-1 min-w-0 px-3 py-2 bg-zinc-800 border border-zinc-700 rounded-lg text-xs text-zinc-300 focus:outline-none"
             />
-            <button
+            <IconButton
+              label={copied ? 'Copied' : 'Copy link'}
               onClick={copy}
               className="px-3 py-2 bg-raised hover:bg-raised-hover rounded-lg text-sm"
-              title="Copy link"
             >
-              {copied ? <Check className="w-4 h-4 text-status-success" /> : <Copy className="w-4 h-4" />}
-            </button>
-            <button
+              {copied ? <Check className="w-4 h-4 text-status-success" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
+            </IconButton>
+            <IconButton
+              label="Open link in browser"
               onClick={open}
               className="px-3 py-2 bg-raised hover:bg-raised-hover rounded-lg text-sm"
-              title="Open in browser"
             >
-              <ExternalLink className="w-4 h-4" />
-            </button>
+              <ExternalLink className="w-4 h-4" aria-hidden="true" />
+            </IconButton>
           </div>
           {copied && <p className="text-xs text-status-success mt-1">Copied to clipboard!</p>}
         </div>

@@ -108,8 +108,10 @@ const Row: React.FC<RowProps> = ({ label, value, mono = false }) => {
         </span>
         {value && value !== '—' && (
           <button
+            type="button"
             onClick={handleCopy}
-            className="p-1 hover:bg-zinc-800 rounded text-zinc-500 hover:text-zinc-300 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+            aria-label={copied ? `Copied ${label}` : `Copy ${label}`}
+            className="p-1 hover:bg-zinc-800 rounded text-zinc-500 hover:text-zinc-300 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity shrink-0"
             title="Copy to clipboard"
           >
             {copied ? (

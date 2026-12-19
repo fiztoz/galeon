@@ -101,6 +101,8 @@ export const SshKeyHelper: React.FC<SshKeyHelperProps> = ({ onKeyGenerated, onCl
                                 type="button"
                                 onClick={handleCopyPublicKey}
                                 className="absolute top-2 right-2 p-1 hover:bg-zinc-800 rounded"
+                                aria-label={copied ? 'Copied public key' : 'Copy public key'}
+                                title="Copy public key"
                             >
                                 {copied ? <Check className="w-4 h-4 text-status-success" /> : <Copy className="w-4 h-4 text-zinc-400" />}
                             </button>

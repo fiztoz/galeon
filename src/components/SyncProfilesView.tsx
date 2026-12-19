@@ -137,7 +137,7 @@ export const SyncProfilesView: React.FC<Props> = ({
                     </div>
                   )}
                 </div>
-                <div className="flex items-center space-x-2 ml-3 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center space-x-2 ml-3 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                   <button
                     onClick={() => onLoadProfile(sp)}
                     className="flex items-center space-x-1 px-3 py-1.5 text-xs rounded-lg bg-gale-teal text-on-accent font-semibold hover:bg-deep-current hover:text-white transition-colors"
