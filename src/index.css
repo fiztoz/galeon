@@ -423,6 +423,8 @@ html[data-theme='light'] .connection-field { background: #fff; }
   overflow-wrap: anywhere;
 }
 .galeon-dialog::backdrop { background: rgb(0 0 0 / 50%); }
+/* First run: the app behind isn't set up yet, so the welcome screen nearly covers it. */
+.galeon-onboarding::backdrop { background: color-mix(in srgb, var(--app-bg) 95%, transparent); backdrop-filter: blur(4px); }
 
 @media (max-width: 1000px) {
   .profile-sidebar { width: 240px; }

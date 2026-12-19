@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { Check, ChevronRight, KeyRound, Network, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
 
 import { SshConfigConnection, SshConfigImport } from './SshConfigImport';
+import { ModalSurface } from './ModalSurface';
 import { SavedSshTunnelValue, TunnelProtocol } from './sshTunnel';
 
 export interface SshTunnelProfile {
@@ -68,17 +69,12 @@ export const SshTunnelProfiles: React.FC<SshTunnelProfilesProps> = ({
   const [deleteArmedId, setDeleteArmedId] = useState<string | null>(null);
   const [managerOpen, setManagerOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const savingRef = useRef(false);
-  const editorOpenRef = useRef(false);
   const enabled = Boolean(selectedProfileId || legacyTunnel);
   const selected = profiles.find((profile) => profile.id === selectedProfileId);
   const editingExistingProfile = editor
     ? profiles.some((profile) => profile.id === editor.id)
     : false;
 
-  savingRef.current = saving;
-  editorOpenRef.current = editor !== null;
 
   const loadProfiles = async () => {
     setLoading(true);
@@ -95,69 +91,6 @@ export const SshTunnelProfiles: React.FC<SshTunnelProfilesProps> = ({
   useEffect(() => {
     void loadProfiles();
   }, []);
-
-  useEffect(() => {
-    if (!managerOpen) return;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const focusFrame = window.requestAnimationFrame(() => dialogRef.current?.focus());
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        if (savingRef.current) return;
-        // Dismiss one layer at a time: an open editor cancels first so a single
-        // Escape can't tear down the whole dialog and silently drop a half-typed
-        // profile the user is still filling in.
-        if (editorOpenRef.current) {
-          setEditor(null);
-          setDeleteArmedId(null);
-          setError('');
-          return;
-        }
-        setManagerOpen(false);
-        setDeleteArmedId(null);
-        setError('');
-        return;
-      }
-      if (event.key !== 'Tab' || !dialogRef.current) return;
-
-      const focusable = Array.from(
-        dialogRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      );
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialogRef.current.focus();
-        return;
-      }
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const activeElement = document.activeElement;
-      if (
-        event.shiftKey &&
-        (activeElement === first || activeElement === dialogRef.current)
-      ) {
-        event.preventDefault();
-        last.focus();
-      } else if (
-        !event.shiftKey &&
-        (activeElement === last || activeElement === dialogRef.current)
-      ) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      window.cancelAnimationFrame(focusFrame);
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      window.requestAnimationFrame(() => triggerRef.current?.focus());
-    };
-  }, [managerOpen]);
 
   const openManager = () => {
     setDeleteArmedId(null);
@@ -180,6 +113,13 @@ export const SshTunnelProfiles: React.FC<SshTunnelProfilesProps> = ({
     setDeleteArmedId(null);
     setError('');
   };
+
+  /**
+   * Escape dismisses one layer at a time: an open editor cancels first so a
+   * single Escape can't tear down the whole dialog and silently drop a
+   * half-typed profile the user is still filling in.
+   */
+  const dismissLayer = () => (editor ? cancelEditor() : closeManager());
 
   const chooseDirect = () => {
     setDeleteArmedId(null);
@@ -313,24 +253,15 @@ export const SshTunnelProfiles: React.FC<SshTunnelProfilesProps> = ({
         </div>
       </section>
 
+      {/* Portaled out of the connection form, so Enter in the editor can't submit it. */}
       {managerOpen && typeof document !== 'undefined' && createPortal(
-        <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-4 sm:p-6"
-          onMouseDown={(event) => {
-            if (event.target !== event.currentTarget) return;
-            if (editor) cancelEditor();
-            else closeManager();
-          }}
+        <ModalSurface
+          labelledBy="ssh-tunnel-dialog-title"
+          describedBy="ssh-tunnel-dialog-description"
+          onClose={dismissLayer}
+          className="w-full max-w-2xl p-0 rounded-2xl border border-zinc-700 bg-zinc-900 text-zinc-100 shadow-2xl"
         >
-          <div
-            ref={dialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="ssh-tunnel-dialog-title"
-            aria-describedby="ssh-tunnel-dialog-description"
-            tabIndex={-1}
-            className="flex max-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-900 text-zinc-100 shadow-2xl outline-none"
-          >
+          <div className="flex max-h-[calc(100dvh-104px)] flex-col">
             <header className="flex items-start justify-between gap-6 border-b border-zinc-800 px-5 py-4 sm:px-6">
               <div className="min-w-0">
                 <h2 id="ssh-tunnel-dialog-title" className="text-lg font-semibold text-zinc-100">
@@ -640,7 +571,7 @@ export const SshTunnelProfiles: React.FC<SshTunnelProfilesProps> = ({
               </footer>
             )}
           </div>
-        </div>,
+        </ModalSurface>,
         document.body,
       )}
     </>

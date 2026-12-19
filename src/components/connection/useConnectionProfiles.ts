@@ -12,7 +12,7 @@ import { useRef, useState, type MutableRefObject } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { ConnectionProfile, StorageProtocol } from '../../types';
 import { DEFAULT_S3_ENDPOINT, DEFAULT_S3_REGION, defaultPortFor } from './defaults';
-import { formatConnectError, hostOfEndpoint, isFileProtocol, isHttpProtocol, randomProfileName, selectedProfileChanged, uniqueProfileName } from './connect';
+import { autoProfileName, formatConnectError, hostOfEndpoint, isFileProtocol, isHttpProtocol, selectedProfileChanged, uniqueProfileName } from './connect';
 import { EMPTY_SSH_TUNNEL, sshTunnelFormFromProfile, sshTunnelForProfile } from '../sshTunnel';
 import type { SshConfigConnection } from '../SshConfigImport';
 import type { useConnectionForm } from './useConnectionForm';
@@ -23,7 +23,13 @@ export type ConnectHandler = (
   bucket: string,
   profileId?: string,
   protocol?: StorageProtocol,
+  /** Set when this connect saved a new profile on its own, so the shell can say so. */
+  savedAsName?: string,
 ) => void;
+
+/** What a successful Connect left behind: the profile the session carries, and
+ * the name of a profile it just auto-saved (if it did). */
+export type FinalizedConnect = { profileId?: string; savedAsName?: string };
 
 /** The fill-in-from-vault values `resolveSecretsForConnect` hands to a connect. */
 export type ResolvedConnectSecrets = {
@@ -578,17 +584,17 @@ export function useConnectionProfiles({
   /**
    * The Connect press came from an unsaved form (no profile selected): keep the
    * connection automatically instead of losing it — nothing can be overwritten,
-   * so no prompt. Names it (a typed name wins, otherwise a random one) and
-   * stores secrets through the same keyring-backed save.
+   * so no prompt. Names it (a typed name wins, then what it connects to, then
+   * a random one) and stores secrets through the same keyring-backed save.
    */
   const autoSaveUnsavedProfile = async (
     resolvedSecrets: ResolvedConnectSecrets,
-  ): Promise<string | undefined> => {
-    if (selectedProfileId) return undefined;
+  ): Promise<FinalizedConnect> => {
+    if (selectedProfileId) return {};
     try {
       const profile = buildConnectProfile(resolvedSecrets);
       profile.name = uniqueProfileName(
-        profileName.trim() || randomProfileName(),
+        profileName.trim() || autoProfileName(profile),
         profiles.map((p) => p.name),
       );
       await onSaveProfile(profile, connectSecret(resolvedSecrets), resolvedSecrets.sshTunnelPassword || null);
@@ -596,11 +602,11 @@ export function useConnectionProfiles({
       setEditingProfile(null);
       // Select it so a disconnect returns to the saved profile, like a dialog save does.
       setSelectedProfileId(profile.id);
-      return profile.id;
+      return { profileId: profile.id, savedAsName: profile.name };
     } catch (err) {
       // The connection itself is open; a failed save must not break the session.
       console.error('Auto-saving the connection failed:', err);
-      return undefined;
+      return {};
     }
   };
 
@@ -627,8 +633,8 @@ export function useConnectionProfiles({
    * Decide what a successful Connect should leave behind, and return the id the
    * session should carry in `onConnected`.
    *
-   * - No selected profile: silently auto-save with a random name (nothing can
-   *   be overwritten).
+   * - No selected profile: auto-save, named after what it connects to
+   *   (nothing can be overwritten); the shell announces the name.
    * - Selected profile unchanged: nothing to do.
    * - Selected profile changed: ask — overwriting a saved profile is the
    *   user's call. The question resolves when the dialog is answered; the
@@ -636,27 +642,27 @@ export function useConnectionProfiles({
    */
   const finalizeConnect = async (
     resolvedSecrets: ResolvedConnectSecrets,
-  ): Promise<string | undefined> => {
+  ): Promise<FinalizedConnect> => {
     if (!selectedProfileId) return autoSaveUnsavedProfile(resolvedSecrets);
     const selected = profiles.find((p) => p.id === selectedProfileId);
-    if (!selected) return selectedProfileId;
+    if (!selected) return { profileId: selectedProfileId };
 
     const candidate = buildConnectProfile(resolvedSecrets, selected);
-    if (!selectedProfileChanged(selected, candidate)) return selectedProfileId;
+    if (!selectedProfileChanged(selected, candidate)) return { profileId: selectedProfileId };
 
     const overwrite = await askToOverwrite(selected);
-    if (!overwrite) return selectedProfileId;
+    if (!overwrite) return { profileId: selectedProfileId };
     try {
       await onSaveProfile(
         candidate,
         connectSecret(resolvedSecrets),
         resolvedSecrets.sshTunnelPassword || null,
       );
-      return candidate.id;
+      return { profileId: candidate.id };
     } catch (err) {
       // The session is open even if the save failed — never strand it over config IO.
       console.error('Overwriting the profile after connect failed:', err);
-      return selectedProfileId;
+      return { profileId: selectedProfileId };
     }
   };
 

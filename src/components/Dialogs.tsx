@@ -1,6 +1,7 @@
 import { Select } from './Select';
 import { useId, useState } from 'react';
 import { ModalSurface } from './ModalSurface';
+import { IconButton } from './IconButton';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
@@ -110,6 +111,68 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     {children}
   </Dialog>
 );
+
+export interface ConfirmDeleteDialogProps {
+  title: React.ReactNode;
+  /** What goes away, in plain words. */
+  children?: React.ReactNode;
+  confirmLabel?: string;
+  onCancel: () => void;
+  /** Runs the delete. The dialog stays open, showing the error, if it throws. */
+  onConfirm: () => Promise<void> | void;
+  /** Called once the delete succeeded. */
+  onDone: () => void;
+}
+
+/**
+ * Danger-tone confirmation that runs an async delete itself, so the caller
+ * gets busy state and a visible error instead of a silently dropped rejection.
+ */
+export const ConfirmDeleteDialog: React.FC<ConfirmDeleteDialogProps> = ({
+  title,
+  children,
+  confirmLabel = 'Delete',
+  onCancel,
+  onConfirm,
+  onDone,
+}) => {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onConfirm();
+      onDone();
+    } catch (err) {
+      setError(typeof err === 'string' ? err : err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      title={title}
+      titleClassName="mb-2"
+      onClose={busy ? undefined : onCancel}
+      footer={
+        <>
+          <button type="button" onClick={onCancel} disabled={busy} className={cancelBtn}>Cancel</button>
+          <button type="button" onClick={run} disabled={busy} className={`${dangerBtn} disabled:opacity-50`}>
+            {busy ? 'Deleting…' : confirmLabel}
+          </button>
+        </>
+      }
+    >
+      <div className="text-sm text-zinc-400 mb-4">{children}</div>
+      {error && (
+        <p role="alert" className="text-sm text-status-danger mb-4">
+          Couldn&apos;t delete: {error}
+        </p>
+      )}
+    </Dialog>
+  );
+};
 
 export interface TextPromptDialogProps {
   title: string;
@@ -337,20 +400,20 @@ export const ShareLinkDialog: React.FC<ShareLinkDialogProps> = ({
               readOnly
               className="flex-1 min-w-0 px-3 py-2 bg-zinc-800 border border-zinc-700 rounded-lg text-xs text-zinc-300 focus:outline-none"
             />
-            <button
+            <IconButton
+              label={copied ? 'Copied' : 'Copy link'}
               onClick={copy}
               className="px-3 py-2 bg-raised hover:bg-raised-hover rounded-lg text-sm"
-              title="Copy link"
             >
-              {copied ? <Check className="w-4 h-4 text-status-success" /> : <Copy className="w-4 h-4" />}
-            </button>
-            <button
+              {copied ? <Check className="w-4 h-4 text-status-success" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
+            </IconButton>
+            <IconButton
+              label="Open link in browser"
               onClick={open}
               className="px-3 py-2 bg-raised hover:bg-raised-hover rounded-lg text-sm"
-              title="Open in browser"
             >
-              <ExternalLink className="w-4 h-4" />
-            </button>
+              <ExternalLink className="w-4 h-4" aria-hidden="true" />
+            </IconButton>
           </div>
           {copied && <p className="text-xs text-status-success mt-1">Copied to clipboard!</p>}
         </div>
