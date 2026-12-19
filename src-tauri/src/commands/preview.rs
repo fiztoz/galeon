@@ -23,13 +23,6 @@ pub async fn preview_remote_file(
         .clone();
     drop(sessions);
 
-    let op = match session {
-        StorageSession::OpenDAL(op) => op,
-        StorageSession::NativeSFTP(_) | StorageSession::FTP(_) => {
-            return Err("Preview is only available for S3 objects".to_string());
-        }
-    };
-
     // Preview keeps the file open — delete stale copies (1 h+) on each new preview.
     cleanup_stale_previews(std::time::Duration::from_secs(3600));
 
@@ -50,7 +43,26 @@ pub async fn preview_remote_file(
 
     let temp_path_string = temp_path.to_string_lossy().to_string();
 
-    perform_download(app_handle.clone(), op, key, temp_path_string.clone(), None).await?;
+    // Same download paths as the transfer queue, without a queue entry.
+    match session {
+        StorageSession::OpenDAL(op) => {
+            perform_download(app_handle.clone(), op, key, temp_path_string.clone(), None).await?
+        }
+        StorageSession::NativeSFTP(sftp) => {
+            perform_native_sftp_download(
+                app_handle.clone(),
+                sftp,
+                key,
+                temp_path_string.clone(),
+                None,
+            )
+            .await?
+        }
+        StorageSession::FTP(ftp) => {
+            perform_ftp_download(app_handle.clone(), ftp, key, temp_path_string.clone(), None)
+                .await?
+        }
+    }
 
     #[cfg(target_os = "macos")]
     {
@@ -76,9 +88,9 @@ pub async fn preview_remote_file(
 /// Inspector can render an inline preview. Returns the raw bytes; the frontend
 /// builds a Blob using the content type it already resolved, so no base64
 /// round-trip is needed. Preview is offered only for common, previewable types
-/// (images, text/code, PDF) — gated frontend-side on the object's content-type
-/// metadata — and only for S3/OpenDAL sessions, the only protocol that exposes
-/// that metadata. Native SFTP/FTP fall through to a clear error.
+/// (images, text/code, PDF), gated frontend-side on the content type: S3
+/// metadata first, the file extension second. Native SFTP reads only the head;
+/// FTP has no ranged read and fetches the whole file, up to a cap.
 #[tauri::command]
 pub async fn read_object_preview(
     state: tauri::State<'_, GaleonEngine>,
@@ -116,8 +128,25 @@ pub async fn read_object_preview(
                 .map_err(|e| e.to_string())?;
             Ok(tauri::ipc::Response::new(buf.to_bytes().to_vec()))
         }
-        StorageSession::NativeSFTP(_) | StorageSession::FTP(_) => {
-            Err("Preview is only available for S3 objects".to_string())
+        // Native sessions are synchronous, so their reads run off the async
+        // runtime, like their transfers.
+        StorageSession::NativeSFTP(sftp) => {
+            let bytes = tokio::task::spawn_blocking(move || {
+                let session = sftp.lock().map_err(|e| format!("Lock: {}", e))?;
+                session.read_head(&key, limit)
+            })
+            .await
+            .map_err(|e| format!("Preview task failed: {}", e))??;
+            Ok(tauri::ipc::Response::new(bytes))
+        }
+        StorageSession::FTP(ftp) => {
+            let bytes = tokio::task::spawn_blocking(move || {
+                let mut session = ftp.lock().map_err(|e| format!("Lock: {}", e))?;
+                session.read_head(&key, limit)
+            })
+            .await
+            .map_err(|e| format!("Preview task failed: {}", e))??;
+            Ok(tauri::ipc::Response::new(bytes))
         }
     }
 }
