@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { FIELD } from './field';
+import { FormField, FormSection } from './FormLayout';
 
 export interface WebdavFieldsProps {
   endpoint: string;
@@ -19,63 +20,57 @@ export interface WebdavFieldsProps {
 export function WebdavFields({ endpoint, setEndpoint, username, setUsername, sftpPassword, setSftpPassword }: WebdavFieldsProps) {
   return (
     <>
-      <div>
-        <label htmlFor="webdav-endpoint" className="block text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-1">
-          WebDAV Server URL
-        </label>
-        <input
-          id="webdav-endpoint"
-          type="text"
-          value={endpoint}
-          onChange={(e) => setEndpoint(e.target.value)}
-          placeholder="https://cloud.example.com/remote.php/dav/files/you"
-          className={FIELD}
-          autoCapitalize="off"
-          autoCorrect="off"
-          autoComplete="off"
-          spellCheck={false}
-        />
-        <p className="mt-1 text-xs text-zinc-500">
-          The full WebDAV or DAV root URL, including its path. The scheme is added
-          automatically if you paste a bare host.
-        </p>
-      </div>
-      <div>
-        <label htmlFor="webdav-username" className="block text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-1">
-          Username
-        </label>
-        <input
-          id="webdav-username"
-          type="text"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          placeholder="you"
-          className={FIELD}
-          autoCapitalize="off"
-          autoCorrect="off"
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </div>
-      <div>
-        <label htmlFor="webdav-password" className="block text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-1">
-          Password
-        </label>
-        <input
-          id="webdav-password"
-          type="password"
-          value={sftpPassword}
-          onChange={(e) => setSftpPassword(e.target.value)}
-          placeholder="Enter password"
-          className={FIELD}
-          autoCapitalize="off"
-          autoComplete="current-password"
-          spellCheck={false}
-        />
-        <p className="mt-1 text-xs text-zinc-500">
-          Leave the username and password empty for a public WebDAV share.
-        </p>
-      </div>
+      <FormSection id="webdav-destination" title="Destination">
+        <FormField
+          label="Server URL"
+          hint="The full WebDAV root URL, including its path. https:// is added if you paste a bare host."
+        >
+          <input
+            id="webdav-endpoint"
+            type="text"
+            value={endpoint}
+            onChange={(e) => setEndpoint(e.target.value)}
+            placeholder="https://cloud.example.com/remote.php/dav/files/you"
+            className={FIELD}
+            autoCapitalize="off"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </FormField>
+      </FormSection>
+
+      <FormSection id="webdav-credentials" title="Credentials">
+        <div className="connection-grid">
+          <FormField label="Username" optional>
+            <input
+              id="webdav-username"
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="you"
+              className={FIELD}
+              autoCapitalize="off"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </FormField>
+          <FormField label="Password" optional>
+            <input
+              id="webdav-password"
+              type="password"
+              value={sftpPassword}
+              onChange={(e) => setSftpPassword(e.target.value)}
+              className={FIELD}
+              autoCapitalize="off"
+              autoComplete="current-password"
+              spellCheck={false}
+            />
+          </FormField>
+        </div>
+        <p className="connection-help">Leave both empty for a public share.</p>
+      </FormSection>
     </>
   );
 }

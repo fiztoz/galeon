@@ -7,12 +7,27 @@
  */
 import type { ConnectionProfile, StorageProtocol } from '../../types';
 
-/** Friend-readable connect errors (strip noisy Rust/Tauri wrappers when present). */
+/**
+ * Common connect failures in plain words. Checked in order: a TLS failure can
+ * mention a handshake, and an auth failure can mention the host.
+ */
+const CONNECT_ADVICE: Array<[RegExp, string]> = [
+  [/certificate|x509|\btls\b|\bssl\b/i, "The server's security certificate couldn't be verified. Check the address; for a self-signed server you trust, use the TLS option under Advanced."],
+  [/NoSuchBucket|bucket does not exist|ContainerNotFound/i, "That bucket or container doesn't exist at this address. Check its name and the endpoint."],
+  [/InvalidAccessKeyId|SignatureDoesNotMatch|AccessDenied|AuthenticationFailed|authentication fail|permission denied \(publickey|login incorrect|\b401\b|\b403\b|\b530\b/i, "The server didn't accept these credentials. Check the username, password or keys."],
+  [/failed to lookup|dns|name or service not known|nodename nor servname|no such host|could not resolve/i, "Couldn't find that server. Check the host name or endpoint for typos."],
+  [/connection refused|ECONNREFUSED/i, 'The server refused the connection. Check the port, and that the service is running.'],
+  [/timed? ?out|timeout/i, "The server didn't answer in time. Check the address and port, and your network or VPN."],
+];
+
+/** Friend-readable connect errors: plain advice for common failures, with the server's own words after it. */
 export const formatConnectError = (err: unknown): string => {
   let msg = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err);
   msg = msg.replace(/^Error:\s*/i, '').trim();
   if (msg.length > 280) msg = msg.slice(0, 277) + '…';
-  return msg || 'Connection failed. Check host, credentials, and network.';
+  if (!msg) return 'Connection failed. Check host, credentials, and network.';
+  const advice = CONNECT_ADVICE.find(([pattern]) => pattern.test(msg))?.[1];
+  return advice ? `${advice} (${msg})` : msg;
 };
 
 /** Word pools for auto-saved profiles: short, friendly, ~250 combinations. */

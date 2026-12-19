@@ -3,6 +3,7 @@ import { Autocomplete } from '../Autocomplete';
 import { Select } from '../Select';
 import React, { useState, type Dispatch, type SetStateAction } from 'react';
 import { FIELD } from './field';
+import { FormField } from './FormLayout';
 import { S3_PRESETS, endpointForPreset, guessPreset, type S3ProviderId } from './presets';
 export interface S3FieldsProps {
   bucket: string;
@@ -110,10 +111,9 @@ export function S3Fields({ bucket, setBucket, accessKey, setAccessKey, secretKey
               <input id="s3-account" type="text" value={accountId} onChange={(e) => onAccountId(e.target.value)} placeholder="R2 account ID" className={FIELD} autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false} />
             </div>
           )}
-          <div>
-            <label htmlFor="s3-bucket" className="connection-label">Bucket name</label>
-            <input id="s3-bucket" type="text" value={bucket} onChange={(e) => setBucket(e.target.value)} required placeholder="my-bucket" className={FIELD} autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false} />
-          </div>
+          <FormField label="Bucket name">
+            <input id="s3-bucket" type="text" value={bucket} onChange={(e) => setBucket(e.target.value)} placeholder="my-bucket" className={FIELD} autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false} />
+          </FormField>
           <div>
             <label htmlFor="s3-endpoint" className="connection-label">Endpoint {provider === 'aws' && <span>optional</span>}</label>
             <input id="s3-endpoint" type="text" value={endpoint} onChange={(e) => updateEndpoint(e.target.value, provider, selectionForEndpoint(e.target.value).accountId)} placeholder={active.endpointPlaceholder} className={FIELD} aria-describedby="s3-provider-help" autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false} />
@@ -125,14 +125,12 @@ export function S3Fields({ bucket, setBucket, accessKey, setAccessKey, secretKey
       <section className="connection-section" aria-labelledby="s3-credentials-heading">
         <h2 id="s3-credentials-heading" className="connection-section-title">Credentials</h2>
         <div className="connection-grid">
-          <div>
-            <label htmlFor="s3-access-key" className="connection-label">Access key ID</label>
+          <FormField label="Access key ID">
             <input id="s3-access-key" type="text" value={accessKey} onChange={(e) => setAccessKey(e.target.value)} className={FIELD} autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false} />
-          </div>
-          <div>
-            <label htmlFor="s3-secret-key" className="connection-label">Secret access key</label>
+          </FormField>
+          <FormField label="Secret access key">
             <input id="s3-secret-key" type="password" value={secretKey} onChange={(e) => setSecretKey(e.target.value)} className={FIELD} autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false} />
-          </div>
+          </FormField>
         </div>
       </section>
 

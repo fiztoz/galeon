@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { FIELD } from './field';
-import { Key, AlertTriangle } from 'lucide-react';
+import { Key } from 'lucide-react';
+import { FormField } from './FormLayout';
 import { SshKeyHelper } from '../SshKeyHelper';
 import { SshConfigImport, type SshConfigConnection } from '../SshConfigImport';
 import { RemoteFields, type RemoteFieldsProps } from './RemoteFields';
@@ -14,10 +15,9 @@ export interface SftpOptions {
   handleSshConfigSelect: (connection: SshConfigConnection) => void;
 }
 export function SftpFields({ remote, ssh }: { remote: RemoteFieldsProps; ssh: SftpOptions }) {
-  const { keyPath, setKeyPath, showSshHelper, setShowSshHelper, sshConfigNotice, credsLoading, handleSshConfigSelect } = ssh;
-  const { sftpPassword } = remote;
+  const { keyPath, setKeyPath, showSshHelper, setShowSshHelper, sshConfigNotice, handleSshConfigSelect } = ssh;
   return <RemoteFields {...remote}
-    passwordHelp="Default authentication. A password entered here takes precedence over an SSH key."
+    passwordHelp="Used first if you fill in both a password and a key."
     beforeFields={(<>
                     <SshConfigImport onSelect={handleSshConfigSelect} />
                     {sshConfigNotice && (
@@ -32,8 +32,7 @@ export function SftpFields({ remote, ssh }: { remote: RemoteFieldsProps; ssh: Sf
                       <span>or use an SSH key</span>
                       <span className="h-px flex-1 bg-zinc-700" />
                     </div>
-                    <div>
-                      <label htmlFor="ssh-private-key" className="text-xs text-zinc-500">SSH Private Key Path</label>
+                    <FormField label="SSH private key path">
                       <input
                         type="text"
                         id="ssh-private-key"
@@ -46,7 +45,7 @@ export function SftpFields({ remote, ssh }: { remote: RemoteFieldsProps; ssh: Sf
                         autoComplete="off"
                         spellCheck={false}
                       />
-                    </div>
+                    </FormField>
                     {/* SSH Key Helper */}
                     <button
                       type="button"
@@ -67,20 +66,5 @@ export function SftpFields({ remote, ssh }: { remote: RemoteFieldsProps; ssh: Sf
                       />
                     )}
                     </>)}
-    afterFields={<>
-                {!keyPath && !sftpPassword && !credsLoading && (
-                    <div className="p-3 bg-status-warning/10 border border-status-warning/30 rounded-lg">
-                        <div className="flex items-start space-x-2">
-                            <AlertTriangle className="w-4 h-4 text-status-warning mt-0.5" />
-                            <div>
-                                <p className="text-xs text-status-warning font-medium">Authentication Required</p>
-                                <p className="text-xs text-status-warning mt-1">
-                                    Enter a password, or choose an SSH key if this server does not allow password login.
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-                )}
-</>}
   />;
 }
