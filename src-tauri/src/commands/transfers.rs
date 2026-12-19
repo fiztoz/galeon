@@ -16,10 +16,12 @@ pub async fn initiate_download(
     }
 
     // A folder download targets paths inside subfolders that may not exist yet.
+    // Best effort, as the sync planner does: a folder that can't be created
+    // surfaces as the transfer's own failure, so initiate_download keeps its
+    // contract of only refusing a request outright for an invalid one.
     if let Some(parent) = std::path::Path::new(&local_path).parent() {
         if !parent.as_os_str().is_empty() && !parent.exists() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("Couldn't create folder {}: {}", parent.display(), e))?;
+            let _ = std::fs::create_dir_all(parent);
         }
     }
 
