@@ -39,8 +39,9 @@ import {
 
 function actionIcon(action: SyncPlanEntry['action']) {
   switch (action) {
-    case 'upload': return <ArrowUpFromLine className="w-3.5 h-3.5 text-gale-teal" />;
-    case 'download': return <ArrowDownToLine className="w-3.5 h-3.5 text-status-success" />;
+    // Direction is told by the arrow, not by colour: colour is kept for state.
+    case 'upload': return <ArrowUpFromLine className="w-3.5 h-3.5 text-zinc-400" />;
+    case 'download': return <ArrowDownToLine className="w-3.5 h-3.5 text-zinc-400" />;
     case 'skip': return <Minus className="w-3.5 h-3.5 text-zinc-500" />;
     case 'deleteRemote': return <Trash2 className="w-3.5 h-3.5 text-status-danger" />;
     case 'deleteLocal': return <Trash2 className="w-3.5 h-3.5 text-status-danger" />;
@@ -721,8 +722,7 @@ export function SyncPanel({
                     <div className="flex items-center space-x-2 mb-2 px-1">
                       {actionIcon(action as SyncPlanEntry['action'])}
                       <span className={`text-xs font-semibold uppercase tracking-widest
-                        ${action === 'upload' ? 'text-gale-teal'
-                          : action === 'download' ? 'text-status-success'
+                        ${action === 'upload' || action === 'download' ? 'text-zinc-300'
                           : isDeleteAction(action as SyncPlanEntry['action']) ? 'text-status-danger'
                           : 'text-zinc-500'}`}>
                         {actionLabel(action as SyncPlanEntry['action'])} ({entries.length})
@@ -736,9 +736,8 @@ export function SyncPanel({
                             ${isDeleteAction(entry.action)
                               ? 'bg-status-danger/10 border-l-2 border-red-500'
                               : entry.action === 'skip'
-                              ? 'bg-zinc-900/50'
-                              : 'bg-zinc-800/30'}
-                            ${idx % 2 === 0 ? '' : 'bg-opacity-50'}`}
+                              ? (idx % 2 === 0 ? 'bg-zinc-900/50' : 'bg-zinc-900/25')
+                              : (idx % 2 === 0 ? 'bg-zinc-800/30' : 'bg-zinc-800/15')}`}
                         >
                           <span className="flex-1 font-mono text-xs text-zinc-200 truncate">{entry.relativePath}</span>
                           <span className="text-zinc-500 text-xs ml-3 shrink-0 hidden sm:block">{entry.reason}</span>
