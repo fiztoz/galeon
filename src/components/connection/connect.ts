@@ -61,6 +61,36 @@ export const uniqueProfileName = (base: string, existingNames: string[]): string
   return `${stem} ${n}`;
 };
 
+/**
+ * The name an auto-saved profile gets: what the connection points at, so a
+ * sidebar entry says which server it is. `user@host` for SFTP/FTP/FTPS, the
+ * bucket for S3, the container for Azure and GCS (falling back to the
+ * endpoint host), and `user@host` or the host for WebDAV. Empty when the
+ * profile has nothing to name it by; `uniqueProfileName` then draws a random one.
+ */
+export const autoProfileName = (
+  profile: Pick<ConnectionProfile, 'protocol' | 'bucket' | 'host' | 'username' | 'endpoint'>,
+): string => {
+  const username = profile.username?.trim() ?? '';
+  const withUser = (host: string) => (host && username ? `${username}@${host}` : host);
+  const endpointHost = profile.endpoint?.trim() ? hostOfEndpoint(profile.endpoint.trim()) : '';
+  switch (profile.protocol) {
+    case 'sftp':
+    case 'ftp':
+    case 'ftps':
+      return withUser(profile.host?.trim() ?? '');
+    case 's3':
+      return profile.bucket?.trim() ?? '';
+    case 'azure':
+    case 'gcs':
+      return profile.bucket?.trim() || endpointHost;
+    case 'webdav':
+      return withUser(endpointHost);
+    default:
+      return '';
+  }
+};
+
 /** Compare any two profile-ish values (strings/numbers/booleans/arrays/objects). */
 const sameProfileValue = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;

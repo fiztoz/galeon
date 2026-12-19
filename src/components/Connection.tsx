@@ -34,7 +34,7 @@ import {
 } from './connection/connect';
 
 interface ConnectionProps {
-  onConnected: (sessionId: string, bucket: string, profileId?: string, protocol?: StorageProtocol) => void;
+  onConnected: (sessionId: string, bucket: string, profileId?: string, protocol?: StorageProtocol, savedAsName?: string) => void;
   profiles: ConnectionProfile[];
   onSaveProfile: (
     profile: ConnectionProfile,
@@ -233,15 +233,15 @@ export const Connection: React.FC<ConnectionProps> = ({
           : trimmedUsername
             ? `${trimmedUsername}@${hostOfEndpoint(trimmedEndpoint)}`
             : hostOfEndpoint(trimmedEndpoint);
-      // An unsaved form (no profile selected) becomes a profile with a random
-      // name; a selected profile that the form changed asks whether to
-      // overwrite it. Both happen only after the backend accepted, so failed
-      // attempts do not litter the sidebar or rewrite anything.
-      const savedProfileId = await finalizeConnect(resolved);
+      // An unsaved form (no profile selected) becomes a profile named after
+      // what it connects to; a selected profile that the form changed asks
+      // whether to overwrite it. Both happen only after the backend accepted,
+      // so failed attempts do not litter the sidebar or rewrite anything.
+      const { profileId: savedProfileId, savedAsName } = await finalizeConnect(resolved);
 
       // The selected (or just saved) profile travels with the session so
       // the transfer queue can record which saved profile a transfer belongs to
-      onConnected(sessionId, displayName, savedProfileId, protocol);
+      onConnected(sessionId, displayName, savedProfileId, protocol, savedAsName);
     } catch (err: unknown) {
       setError(formatConnectError(err));
     } finally {

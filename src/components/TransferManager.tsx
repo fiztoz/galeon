@@ -1,9 +1,10 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useId, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
-import { ArrowDownToLine, ArrowUpFromLine, Loader2, CheckCircle, XCircle, Pause, Play, X, RotateCcw } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Loader2, Pause, Play, X, RotateCcw } from 'lucide-react';
 import { formatSize } from './Explorer';
 import { shouldPersistProgress } from './transferPersist';
+import { ConfirmDialog } from './Dialogs';
 
 export interface TransferState {
   id: string;
@@ -41,14 +42,15 @@ export interface TransferQueueEntry {
   error: string | null;
 }
 
-// Brand progress bar colors (doubloon = in motion, gale-teal = done, red-500 = failed)
+// Progress fills per DESIGN.md: solid colours, no gradients or pulsing.
+// Doubloon = in motion, emerald = done, red = failed, teal = checking.
 const progressBarColor = (status: TransferState['status']) => {
-  if (status === 'failed') return 'bg-red-500';
-  if (status === 'completed') return 'bg-gradient-to-r from-gale-teal to-emerald-400';
-  if (status === 'verifying') return 'bg-gradient-to-r from-gale-teal to-emerald-400 animate-pulse';
+  if (status === 'failed') return 'bg-status-danger';
+  if (status === 'completed') return 'bg-status-success';
+  if (status === 'verifying') return 'bg-gale-teal';
   if (status === 'paused') return 'bg-zinc-700';
-  if (status === 'retrying') return 'bg-amber-600/80 animate-pulse';
-  return 'bg-gradient-to-r from-doubloon via-amber-500 to-amber-400';
+  if (status === 'retrying') return 'bg-status-warning';
+  return 'bg-doubloon';
 };
 
 const statusChip = (status: TransferState['status']) => {
@@ -62,13 +64,13 @@ const statusChip = (status: TransferState['status']) => {
     case 'paused':
       return <span className="px-2 py-0.5 rounded-full text-[10px] bg-zinc-800/50 text-zinc-500 border border-zinc-700/20">Paused</span>;
     case 'completed':
-      return <span className="px-2 py-0.5 rounded-full text-[10px] bg-gale-teal/15 text-gale-teal border border-gale-teal/20">Completed</span>;
+      return <span className="px-2 py-0.5 rounded-full text-[10px] bg-status-success/10 text-status-success border border-status-success/30">Completed</span>;
     case 'failed':
       return <span className="px-2 py-0.5 rounded-full text-[10px] bg-status-danger/10 text-status-danger border border-status-danger/30">Failed</span>;
     case 'cancelled':
       return <span className="px-2 py-0.5 rounded-full text-[10px] bg-zinc-800/50 text-zinc-500 border border-zinc-700/20">Cancelled</span>;
     case 'verifying':
-      return <span className="px-2 py-0.5 rounded-full text-[10px] bg-gale-teal/15 text-gale-teal animate-pulse border border-gale-teal/20">Verifying</span>;
+      return <span className="px-2 py-0.5 rounded-full text-[10px] bg-gale-teal/15 text-gale-teal border border-gale-teal/20">Verifying</span>;
   }
 };
 
@@ -135,6 +137,8 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
   const [transfers, setTransfers] = useState<Record<string, TransferState>>({});
   const [isOpen, setIsOpen] = useState(false);
   const [restoredCount, setRestoredCount] = useState(0);
+  const [confirmCancelAll, setConfirmCancelAll] = useState(false);
+  const listId = useId();
 
   // The list as of the last update, read synchronously by the event listeners.
   // Every change goes through `updateTransfers`, so listeners can work out the
@@ -441,6 +445,30 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
     }
   };
 
+  /** Unfinished rows a Cancel can stop (live workers, or restored rows with none). */
+  const cancellable = (t: TransferState) =>
+    t.status === 'active' || t.status === 'retrying' || t.status === 'paused' || t.status === 'queued';
+  /** Failed rows that know both ends, so a retry can rebuild them. */
+  const retryable = (t: TransferState) => t.status === 'failed' && !!t.localPath;
+
+  const handleCancelAll = () => {
+    setConfirmCancelAll(false);
+    Object.values(transfersRef.current).filter(cancellable).forEach((t) => void handleCancel(t));
+  };
+
+  const handleRetry = (transfer: TransferState) => {
+    if (!onRetry) return;
+    onRetry(transfer);
+    updateTransfers((prev) => {
+      const { [transfer.remoteKey]: _, ...rest } = prev;
+      return rest;
+    });
+  };
+
+  const handleRetryFailed = () => {
+    Object.values(transfersRef.current).filter(retryable).forEach(handleRetry);
+  };
+
   const formatSpeed = (bps: number) => {
     if (bps === 0) return '0 B/s';
     const k = 1024;
@@ -452,6 +480,8 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
   const transferList = Object.values(transfers);
   const activeCount = transferList.filter((t) => t.status === 'active').length;
   const completedCount = transferList.filter((t) => t.status === 'completed').length;
+  const cancellableCount = transferList.filter(cancellable).length;
+  const retryableCount = onRetry ? transferList.filter(retryable).length : 0;
 
   if (transferList.length === 0) return null;
 
@@ -482,7 +512,7 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
       >
         <div className="flex items-center space-x-3">
           {activeCount > 0 ? (
-            <span className="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded-full bg-doubloon/20 text-doubloon border border-doubloon/30 animate-pulse">
+            <span className="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded-full bg-doubloon/20 text-doubloon border border-doubloon/30">
               {activeCount} Active
             </span>
           ) : (
@@ -505,30 +535,56 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
           )}
         </div>
         <div className="flex items-center space-x-2">
+          {retryableCount > 0 && (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); handleRetryFailed(); }}
+              className="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1 rounded-full font-medium transition-colors text-zinc-400 hover:text-zinc-200"
+            >
+              Retry failed ({retryableCount})
+            </button>
+          )}
+          {cancellableCount > 0 && (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); setConfirmCancelAll(true); }}
+              className="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1 rounded-full font-medium transition-colors text-zinc-400 hover:text-status-danger"
+            >
+              Cancel all
+            </button>
+          )}
           {completedCount > 0 && (
             <button
+              type="button"
               onClick={(e) => { e.stopPropagation(); handleClearCompleted(); }}
               className="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1 rounded-full font-medium transition-colors text-zinc-400 hover:text-zinc-200"
             >
-              Clear Completed
+              Clear completed
             </button>
           )}
-          <button className="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1 rounded-full font-medium transition-colors">
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setIsOpen(!isOpen); }}
+            aria-expanded={isOpen}
+            aria-controls={listId}
+            className="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1 rounded-full font-medium transition-colors"
+          >
             {isOpen ? 'Minimize' : 'Expand'}
+            <span className="sr-only"> transfers</span>
           </button>
         </div>
       </div>
 
       {isOpen && (
-        <div className="flex-1 overflow-y-auto px-6 pb-6 space-y-4 divide-y divide-zinc-800/50 galeon-scrollbar">
+        <div id={listId} className="flex-1 overflow-y-auto px-6 pb-6 space-y-4 divide-y divide-zinc-800/50 galeon-scrollbar">
           {transferList.map((transfer) => (
             <div key={transfer.remoteKey} className="pt-4 flex flex-col space-y-2">
               <div className="flex justify-between items-center text-xs">
                 <div className="flex items-center space-x-2 max-w-md">
                   {transfer.direction === 'upload' ? (
-                    <ArrowUpFromLine className="w-3.5 h-3.5 text-doubloon shrink-0" />
+                    <ArrowUpFromLine className="w-3.5 h-3.5 text-zinc-400 shrink-0" role="img" aria-label="Upload" />
                   ) : (
-                    <ArrowDownToLine className="w-3.5 h-3.5 text-gale-teal shrink-0" />
+                    <ArrowDownToLine className="w-3.5 h-3.5 text-zinc-400 shrink-0" role="img" aria-label="Download" />
                   )}
                   <span className="font-medium truncate text-zinc-200">{transfer.remoteKey}</span>
                   {statusChip(transfer.status)}
@@ -548,78 +604,65 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
                   {transfer.status === 'verifying' && (
                     <Loader2 className="w-3 h-3 animate-spin text-gale-teal" />
                   )}
-                  {transfer.status === 'paused' && (
-                    <span className="text-zinc-400">Paused</span>
-                  )}
-                  {transfer.status === 'completed' && (
-                    <span className="text-status-success flex items-center space-x-1">
-                      <CheckCircle className="w-3.5 h-3.5" />
-                    </span>
-                  )}
-                  {transfer.status === 'failed' && (
-                    <span className="text-status-danger flex items-center space-x-1" title={transfer.error}>
-                      <XCircle className="w-3.5 h-3.5" />
-                    </span>
-                  )}
-                  {transfer.status === 'cancelled' && (
-                    <span className="text-zinc-500">Cancelled</span>
-                  )}
-                  
+
                   {/* Control buttons */}
                   {(transfer.status === 'active' || transfer.status === 'retrying') && (
                     <div className="flex items-center space-x-1 ml-2">
                       {transfer.status === 'active' && (
                         <button
+                          type="button"
                           onClick={(e) => { e.stopPropagation(); handlePause(transfer.id); }}
                           className="p-1 hover:bg-zinc-700 rounded text-zinc-400 hover:text-zinc-200"
                           title="Pause"
+                          aria-label={`Pause ${transfer.remoteKey}`}
                         >
                           <Pause className="w-3 h-3" />
                         </button>
                       )}
                       <button
+                        type="button"
                         onClick={(e) => { e.stopPropagation(); handleCancel(transfer); }}
                         className="p-1 hover:bg-zinc-700 rounded text-zinc-400 hover:text-status-danger"
                         title="Cancel"
+                        aria-label={`Cancel ${transfer.remoteKey}`}
                       >
                         <X className="w-3 h-3" />
                       </button>
                     </div>
                   )}
 
-                  {/* Paused: resume the live worker in place, or re-initiate if restored */}
-                  {transfer.status === 'paused' && (
+                  {/* Paused: resume the live worker in place, or re-initiate if restored.
+                      Queued: restored from a previous session with no worker yet. */}
+                  {(transfer.status === 'paused' || transfer.status === 'queued') && (
                     <div className="flex items-center space-x-1 ml-2">
                       <button
+                        type="button"
                         onClick={(e) => { e.stopPropagation(); handleResume(transfer); }}
                         className="p-1 hover:bg-zinc-700 rounded text-zinc-400 hover:text-zinc-200"
-                        title="Resume"
+                        title={transfer.status === 'queued' ? 'Start' : 'Resume'}
+                        aria-label={`${transfer.status === 'queued' ? 'Start' : 'Resume'} ${transfer.remoteKey}`}
                       >
                         <Play className="w-3 h-3" />
                       </button>
                       <button
+                        type="button"
                         onClick={(e) => { e.stopPropagation(); handleCancel(transfer); }}
                         className="p-1 hover:bg-zinc-700 rounded text-zinc-400 hover:text-status-danger"
                         title="Cancel"
+                        aria-label={`Cancel ${transfer.remoteKey}`}
                       >
                         <X className="w-3 h-3" />
                       </button>
                     </div>
                   )}
 
-                  {transfer.status === 'failed' && onRetry && transfer.localPath && (
+                  {onRetry && retryable(transfer) && (
                     <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onRetry(transfer);
-                        // Remove failed transfer from list
-                        updateTransfers(prev => {
-                          const { [transfer.remoteKey]: _, ...rest } = prev;
-                          return rest;
-                        });
-                      }}
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); handleRetry(transfer); }}
                       className="p-1 hover:bg-zinc-700 rounded text-zinc-400 hover:text-status-warning"
                       title="Retry"
+                      aria-label={`Retry ${transfer.remoteKey}`}
                     >
                       <RotateCcw className="w-3 h-3" />
                     </button>
@@ -652,6 +695,21 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
             </div>
           ))}
         </div>
+      )}
+
+      {confirmCancelAll && (
+        <ConfirmDialog
+          title={`Cancel ${cancellableCount} transfer${cancellableCount === 1 ? '' : 's'}?`}
+          tone="danger"
+          confirmLabel="Cancel all"
+          cancelLabel="Keep going"
+          onCancel={() => setConfirmCancelAll(false)}
+          onConfirm={handleCancelAll}
+        >
+          <p className="text-sm text-zinc-400 mb-4">
+            Every active, paused and waiting transfer stops. Finished files are not touched.
+          </p>
+        </ConfirmDialog>
       )}
     </div>
   );

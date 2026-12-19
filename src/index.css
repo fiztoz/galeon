@@ -301,7 +301,7 @@ html[data-theme='light'] {
 }
 .ui-button:disabled { opacity: .45; cursor: not-allowed; }
 .ui-button-primary { background: var(--color-gale-teal); color: var(--color-on-accent); }
-.ui-button-primary:hover:not(:disabled) { background: #5eead4; }
+.ui-button-primary:hover:not(:disabled) { background: var(--color-deep-current); color: white; }
 .ui-button-secondary { background: var(--app-bg); color: var(--color-zinc-200); border-color: var(--color-zinc-700); }
 .ui-button-secondary:hover:not(:disabled) { background: var(--color-zinc-800); }
 .ui-button-ghost { color: var(--color-zinc-400); }
@@ -423,6 +423,8 @@ html[data-theme='light'] .connection-field { background: #fff; }
   overflow-wrap: anywhere;
 }
 .galeon-dialog::backdrop { background: rgb(0 0 0 / 50%); }
+/* First run: the app behind isn't set up yet, so the welcome screen nearly covers it. */
+.galeon-onboarding::backdrop { background: color-mix(in srgb, var(--app-bg) 95%, transparent); backdrop-filter: blur(4px); }
 
 @media (max-width: 1000px) {
   .profile-sidebar { width: 240px; }

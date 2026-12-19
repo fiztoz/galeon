@@ -1,5 +1,6 @@
 import { Select } from './Select';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
+import { ModalSurface } from './ModalSurface';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -20,6 +21,7 @@ import {
 import { ConnectionProfile, type SyncRunOutcome } from '../types';
 import { useSyncRunLog } from '../hooks/useSyncRunLog';
 import { SyncProfilesView } from './SyncProfilesView';
+import { SyncApplyStatus } from './SyncApplyStatus';
 import {
   actionLabel,
   defaultSchedule,
@@ -37,8 +39,9 @@ import {
 
 function actionIcon(action: SyncPlanEntry['action']) {
   switch (action) {
-    case 'upload': return <ArrowUpFromLine className="w-3.5 h-3.5 text-gale-teal" />;
-    case 'download': return <ArrowDownToLine className="w-3.5 h-3.5 text-status-success" />;
+    // Direction is told by the arrow, not by colour: colour is kept for state.
+    case 'upload': return <ArrowUpFromLine className="w-3.5 h-3.5 text-zinc-400" />;
+    case 'download': return <ArrowDownToLine className="w-3.5 h-3.5 text-zinc-400" />;
     case 'skip': return <Minus className="w-3.5 h-3.5 text-zinc-500" />;
     case 'deleteRemote': return <Trash2 className="w-3.5 h-3.5 text-status-danger" />;
     case 'deleteLocal': return <Trash2 className="w-3.5 h-3.5 text-status-danger" />;
@@ -113,8 +116,11 @@ export function SyncPanel({
   // ── Apply state ─────────────────────────────────────────────────────────
   const [applyLoading, setApplyLoading] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
+  /** The last finished run, shown in the footer until the next diff or run. */
+  const [applyOutcome, setApplyOutcome] = useState<SyncRunOutcome | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [syncProgress, setSyncProgress] = useState<{ done: number; total: number } | null>(null);
+  const titleId = useId();
 
   // ── Save-profile state ──────────────────────────────────────────────────
   const [saveProfileName, setSaveProfileName] = useState('');
@@ -173,6 +179,7 @@ export function SyncPanel({
     setPlanInputs(null);
     setDiffError(null);
     setApplyError(null);
+    setApplyOutcome(null);
     setConfirmDeleteOpen(false);
     setSyncProgress(null);
     setView('form');
@@ -208,6 +215,7 @@ export function SyncPanel({
     }
     setDiffLoading(true);
     setDiffError(null);
+    setApplyOutcome(null);
     setPlan([]);
     setPlanInputs(null);
     try {
@@ -257,6 +265,7 @@ export function SyncPanel({
     setConfirmDeleteOpen(false);
     setApplyLoading(true);
     setApplyError(null);
+    setApplyOutcome(null);
     setSyncProgress(null);
     try {
       // Attribute the run to the loaded profile only when the settings it
@@ -284,18 +293,20 @@ export function SyncPanel({
       });
       // Refresh history now so this run's row appears without a reload.
       void refreshRuns();
-      if (outcome.failures.length > 0) {
-        setApplyError(`${outcome.failures.length} sync item(s) failed`);
-        return;
-      }
+      // The footer lists failures with a retry, or confirms what the run did;
+      // the panel stays open so neither result vanishes unread.
+      setApplyOutcome(outcome);
+      if (outcome.failures.length > 0) return;
+      // The plan has been carried out; applying it again would replay it.
+      setPlan([]);
+      setPlanInputs(null);
       onSyncComplete();
-      onClose();
     } catch (err) {
       setApplyError(String(err));
     } finally {
       setApplyLoading(false);
     }
-  }, [plan, planStale, sessionId, deleteExtraneous, localPath, remotePrefix, connectionProfileId, selectedConnectionProfileId, direction, verifyChecksum, prefillProfile, confirmDeleteOpen, refreshRuns, onSyncComplete, onClose]);
+  }, [plan, planStale, sessionId, deleteExtraneous, localPath, remotePrefix, connectionProfileId, selectedConnectionProfileId, direction, verifyChecksum, prefillProfile, confirmDeleteOpen, refreshRuns, onSyncComplete]);
 
   const handleSaveProfile = async () => {
     if (!saveProfileName.trim()) return;
@@ -414,14 +425,20 @@ export function SyncPanel({
   }
 
   // ── Render ───────────────────────────────────────────────────────────────
+  // While an apply runs, Escape and Close do nothing: the run can't be walked
+  // away from mid-way, and the panel closes itself when it finishes.
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
-      <div className="bg-zinc-900 border border-zinc-800 galeon-modal-panel rounded-xl shadow-2xl flex flex-col w-[720px] max-h-[88vh]">
+    <ModalSurface
+      labelledBy={titleId}
+      onClose={applyLoading ? undefined : onClose}
+      className="w-[720px] p-0 bg-zinc-900 border border-zinc-800 galeon-modal-panel rounded-xl shadow-2xl"
+    >
+      <div className="flex flex-col max-h-[calc(100dvh-104px)]">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 shrink-0">
           <div className="flex items-center space-x-3">
             <RefreshCw className="w-5 h-5 text-gale-teal" />
-            <h2 className="text-lg font-semibold">Sync</h2>
+            <h2 id={titleId} className="text-lg font-semibold">Sync</h2>
             {/* Tab strip */}
             <div className="flex items-center space-x-1 ml-4">
               {(['form', 'diff', 'profiles'] as PanelView[]).map((v) => (
@@ -442,9 +459,12 @@ export function SyncPanel({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-zinc-400 hover:text-zinc-200 transition-colors"
-            title="Close"
+            disabled={applyLoading}
+            className="text-zinc-400 hover:text-zinc-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            title={applyLoading ? 'Sync is running' : 'Close'}
+            aria-label="Close sync"
           >
             <X className="w-5 h-5" />
           </button>
@@ -702,8 +722,7 @@ export function SyncPanel({
                     <div className="flex items-center space-x-2 mb-2 px-1">
                       {actionIcon(action as SyncPlanEntry['action'])}
                       <span className={`text-xs font-semibold uppercase tracking-widest
-                        ${action === 'upload' ? 'text-gale-teal'
-                          : action === 'download' ? 'text-status-success'
+                        ${action === 'upload' || action === 'download' ? 'text-zinc-300'
                           : isDeleteAction(action as SyncPlanEntry['action']) ? 'text-status-danger'
                           : 'text-zinc-500'}`}>
                         {actionLabel(action as SyncPlanEntry['action'])} ({entries.length})
@@ -717,9 +736,8 @@ export function SyncPanel({
                             ${isDeleteAction(entry.action)
                               ? 'bg-status-danger/10 border-l-2 border-red-500'
                               : entry.action === 'skip'
-                              ? 'bg-zinc-900/50'
-                              : 'bg-zinc-800/30'}
-                            ${idx % 2 === 0 ? '' : 'bg-opacity-50'}`}
+                              ? (idx % 2 === 0 ? 'bg-zinc-900/50' : 'bg-zinc-900/25')
+                              : (idx % 2 === 0 ? 'bg-zinc-800/30' : 'bg-zinc-800/15')}`}
                         >
                           <span className="flex-1 font-mono text-xs text-zinc-200 truncate">{entry.relativePath}</span>
                           <span className="text-zinc-500 text-xs ml-3 shrink-0 hidden sm:block">{entry.reason}</span>
@@ -743,12 +761,12 @@ export function SyncPanel({
 
               {/* Apply footer */}
               <div className="px-6 py-4 border-t border-zinc-800 shrink-0 space-y-3">
-                {syncProgress && (
-                  <div className="text-xs font-mono text-zinc-400 flex items-center space-x-2">
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                    <span>{syncProgress.done}/{syncProgress.total} transferred</span>
-                  </div>
-                )}
+                <SyncApplyStatus
+                  running={applyLoading}
+                  progress={syncProgress}
+                  outcome={applyOutcome}
+                  onRetry={() => void handleComputeDiff()}
+                />
                 {applyError && (
                   <div className="flex items-start space-x-2 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-status-danger text-sm">
                     <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
@@ -864,6 +882,6 @@ export function SyncPanel({
           )}
         </div>
       </div>
-    </div>
+    </ModalSurface>
   );
 }
