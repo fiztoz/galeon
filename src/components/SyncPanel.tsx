@@ -20,6 +20,7 @@ import {
 import { ConnectionProfile, type SyncRunOutcome } from '../types';
 import { useSyncRunLog } from '../hooks/useSyncRunLog';
 import { SyncProfilesView } from './SyncProfilesView';
+import { SyncApplyStatus } from './SyncApplyStatus';
 import {
   actionLabel,
   defaultSchedule,
@@ -113,6 +114,8 @@ export function SyncPanel({
   // ── Apply state ─────────────────────────────────────────────────────────
   const [applyLoading, setApplyLoading] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
+  /** The last finished run, shown in the footer until the next diff or run. */
+  const [applyOutcome, setApplyOutcome] = useState<SyncRunOutcome | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [syncProgress, setSyncProgress] = useState<{ done: number; total: number } | null>(null);
 
@@ -173,6 +176,7 @@ export function SyncPanel({
     setPlanInputs(null);
     setDiffError(null);
     setApplyError(null);
+    setApplyOutcome(null);
     setConfirmDeleteOpen(false);
     setSyncProgress(null);
     setView('form');
@@ -208,6 +212,7 @@ export function SyncPanel({
     }
     setDiffLoading(true);
     setDiffError(null);
+    setApplyOutcome(null);
     setPlan([]);
     setPlanInputs(null);
     try {
@@ -257,6 +262,7 @@ export function SyncPanel({
     setConfirmDeleteOpen(false);
     setApplyLoading(true);
     setApplyError(null);
+    setApplyOutcome(null);
     setSyncProgress(null);
     try {
       // Attribute the run to the loaded profile only when the settings it
@@ -284,18 +290,20 @@ export function SyncPanel({
       });
       // Refresh history now so this run's row appears without a reload.
       void refreshRuns();
-      if (outcome.failures.length > 0) {
-        setApplyError(`${outcome.failures.length} sync item(s) failed`);
-        return;
-      }
+      // The footer lists failures with a retry, or confirms what the run did;
+      // the panel stays open so neither result vanishes unread.
+      setApplyOutcome(outcome);
+      if (outcome.failures.length > 0) return;
+      // The plan has been carried out; applying it again would replay it.
+      setPlan([]);
+      setPlanInputs(null);
       onSyncComplete();
-      onClose();
     } catch (err) {
       setApplyError(String(err));
     } finally {
       setApplyLoading(false);
     }
-  }, [plan, planStale, sessionId, deleteExtraneous, localPath, remotePrefix, connectionProfileId, selectedConnectionProfileId, direction, verifyChecksum, prefillProfile, confirmDeleteOpen, refreshRuns, onSyncComplete, onClose]);
+  }, [plan, planStale, sessionId, deleteExtraneous, localPath, remotePrefix, connectionProfileId, selectedConnectionProfileId, direction, verifyChecksum, prefillProfile, confirmDeleteOpen, refreshRuns, onSyncComplete]);
 
   const handleSaveProfile = async () => {
     if (!saveProfileName.trim()) return;
@@ -743,12 +751,12 @@ export function SyncPanel({
 
               {/* Apply footer */}
               <div className="px-6 py-4 border-t border-zinc-800 shrink-0 space-y-3">
-                {syncProgress && (
-                  <div className="text-xs font-mono text-zinc-400 flex items-center space-x-2">
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                    <span>{syncProgress.done}/{syncProgress.total} transferred</span>
-                  </div>
-                )}
+                <SyncApplyStatus
+                  running={applyLoading}
+                  progress={syncProgress}
+                  outcome={applyOutcome}
+                  onRetry={() => void handleComputeDiff()}
+                />
                 {applyError && (
                   <div className="flex items-start space-x-2 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-status-danger text-sm">
                     <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
