@@ -1,5 +1,6 @@
 import React, { type Dispatch, type SetStateAction } from 'react';
 import { FIELD } from './field';
+import { FormField, FormSection } from './FormLayout';
 export interface RemoteFieldsProps {
   host: string;
   setHost: Dispatch<SetStateAction<string>>;
@@ -18,80 +19,68 @@ interface RemoteFieldSlots {
 }
 export function RemoteFields({ host, setHost, port, setPort, username, setUsername, sftpPassword, setSftpPassword, passwordHelp, beforeFields, keyFields, afterFields }: RemoteFieldsProps & RemoteFieldSlots) {
  return (
-<>
-                {beforeFields}
-                <div>
-                  <label htmlFor="remote-host" className="connection-label">
-                    Host
-                  </label>
-                  <input id="remote-host"
-                    type="text"
-                    value={host}
-                    onChange={(e) => setHost(e.target.value)}
-                    required
-                    placeholder="e.g., sftp.example.com"
-                    className={FIELD}
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label htmlFor="remote-port" className="connection-label">
-                      Port
-                    </label>
-                    <input id="remote-port"
-                      type="number"
-                      value={port}
-                      onChange={(e) => setPort(Number(e.target.value))}
-                      className={FIELD}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="remote-username" className="connection-label">
-                      Username
-                    </label>
-                    <input id="remote-username"
-                      type="text"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      required
-                      className={FIELD}
-                      autoCapitalize="off"
-                      autoCorrect="off"
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                  </div>
-                </div>
-                <div className="mb-3">
-                  <label htmlFor="storage-password" className="connection-label">
-                    Password
-                  </label>
-                  <div className="space-y-2">
-                    <div>
-                      <p className="mb-1 text-xs text-zinc-500">
-                        {passwordHelp}
-                      </p>
-                      <input
-                        id="storage-password"
-                        type="password"
-                        value={sftpPassword}
-                        onChange={(e) => setSftpPassword(e.target.value)}
-                        placeholder="Enter password"
-                        className={FIELD}
-                        autoCapitalize="off"
-                        autoCorrect="off"
-                        autoComplete="current-password"
-                        spellCheck={false}
-                      />
-                    </div>
-                    {keyFields}
-                  </div>
-                </div>
-                {afterFields}
-              </>
- );
+    <>
+      {beforeFields}
+      <FormSection id="remote-destination" title="Destination">
+        <div className="connection-grid">
+          <FormField label="Host" full>
+            <input
+              id="remote-host"
+              type="text"
+              value={host}
+              onChange={(e) => setHost(e.target.value)}
+              placeholder="sftp.example.com"
+              className={FIELD}
+              autoCapitalize="off"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </FormField>
+          <FormField label="Port">
+            <input
+              id="remote-port"
+              type="number"
+              value={port}
+              onChange={(e) => setPort(Number(e.target.value))}
+              className={FIELD}
+            />
+          </FormField>
+          <FormField label="Username">
+            <input
+              id="remote-username"
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className={FIELD}
+              autoCapitalize="off"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </FormField>
+        </div>
+      </FormSection>
+
+      <FormSection id="remote-credentials" title="Credentials">
+        <div className="space-y-3">
+          <FormField label="Password" hint={passwordHelp}>
+            <input
+              id="storage-password"
+              type="password"
+              value={sftpPassword}
+              onChange={(e) => setSftpPassword(e.target.value)}
+              className={FIELD}
+              autoCapitalize="off"
+              autoCorrect="off"
+              autoComplete="current-password"
+              spellCheck={false}
+            />
+          </FormField>
+          {keyFields}
+        </div>
+      </FormSection>
+      {afterFields}
+    </>
+  );
 }

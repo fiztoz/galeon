@@ -22,6 +22,8 @@ import {
 import { SshTunnelProfiles } from './SshTunnelProfiles';
 import { Settings, LockKeyhole } from 'lucide-react';
 import { ConnectionActions } from './connection/ConnectionActions';
+import { FieldErrorsContext } from './connection/FormLayout';
+import { validateConnectForm } from './connection/validateConnection';
 import { useConnectionProfiles } from './connection/useConnectionProfiles';
 import {
   formatConnectError,
@@ -83,6 +85,12 @@ export const Connection: React.FC<ConnectionProps> = ({
   const bandwidthDraft = useBandwidthRuleDraft();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  /** Field id → message for the value a Connect press found missing. */
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // Any edit clears the field errors; the next Connect checks again.
+  useEffect(() => {
+    setFieldErrors({});
+  }, [protocol, bucket, host, username, endpoint, keyPath, credentialPath, accessKey, secretKey, sftpPassword]);
   const errorRef = useRef<HTMLDivElement>(null);
   const [appVersion, setAppVersion] = useState<string | null>(null);
   // Guards the double-click connect itself: a second in-flight connect_storage opens a
@@ -140,60 +148,18 @@ export const Connection: React.FC<ConnectionProps> = ({
     try {
       const resolved = await resolveSecretsForConnect();
 
-      // Client-side checks before spinning — friends get clear “what’s missing” copy.
-      if (protocol === 's3') {
-        if (!bucket.trim()) {
-          setError('Enter a bucket name.');
-          return;
-        }
-        if (!resolved.accessKey.trim() || !resolved.secretKey.trim()) {
-          setError('Enter Access Key ID and Secret Access Key.');
-          return;
-        }
-      } else if (isFileProtocol(protocol)) {
-        if (!host.trim()) {
-          setError('Enter a host name or IP address.');
-          return;
-        }
-        if (!username.trim()) {
-          setError('Enter a username.');
-          return;
-        }
-        // Only SFTP genuinely requires a secret. FTP/FTPS may be anonymous — the
-        // backend logs in with an empty credential, and the key-path input is not
-        // even rendered for those protocols, so demanding one is unsatisfiable.
-        if (protocol === 'sftp' && !resolved.sftpPassword && !keyPath.trim()) {
-          setError('Enter a password or an SSH private key path.');
-          return;
-        }
-      } else if (protocol === 'webdav') {
-        if (!endpoint.trim()) {
-          setError('Enter the WebDAV server URL (e.g. https://cloud.example.com/remote.php/dav).');
-          return;
-        }
-      } else if (protocol === 'azure') {
-        if (!username.trim()) {
-          setError('Enter the Azure storage account name.');
-          return;
-        }
-        if (!bucket.trim()) {
-          setError('Enter the Azure container name.');
-          return;
-        }
-        if (!resolved.sftpPassword.trim()) {
-          setError('Enter the Azure account key.');
-          return;
-        }
-      } else if (protocol === 'gcs') {
-        if (!bucket.trim()) {
-          setError('Enter the GCS bucket name.');
-          return;
-        }
-        // A credential file or pasted JSON — one of the two is required.
-        if (!credentialPath.trim() && !resolved.sftpPassword.trim()) {
-          setError('Choose a service account JSON file, or paste its contents.');
-          return;
-        }
+      // Client-side checks before spinning: the first missing value is shown
+      // under its own field, which takes focus, instead of in a banner.
+      const missing = validateConnectForm({
+        protocol, bucket, host, username, endpoint, keyPath, credentialPath,
+        accessKey: resolved.accessKey,
+        secretKey: resolved.secretKey,
+        password: resolved.sftpPassword,
+      });
+      if (missing) {
+        setFieldErrors({ [missing.field]: missing.message });
+        document.getElementById(missing.field)?.focus();
+        return;
       }
 
       const tunnelError = validateSshTunnelDestination(
@@ -341,7 +307,9 @@ export const Connection: React.FC<ConnectionProps> = ({
               </button>
             </div>
           )}
-          <form id="connection-form" onSubmit={handleConnect} className="connection-form space-y-4" aria-label="Connection details" aria-busy={loading}>
+          <FieldErrorsContext.Provider value={fieldErrors}>
+          {/* noValidate: required values are checked on Connect and shown under their field, not in browser popups. */}
+          <form id="connection-form" noValidate onSubmit={handleConnect} className="connection-form space-y-4" aria-label="Connection details" aria-busy={loading}>
             {/* Protocol Selector */}
             <div>
               <label htmlFor="connection-protocol" className="connection-label">
@@ -435,6 +403,7 @@ export const Connection: React.FC<ConnectionProps> = ({
               <LockKeyhole size={13} aria-hidden="true" /> Saved credentials are stored in your OS keychain.
             </p>
           </form>
+          </FieldErrorsContext.Provider>
         </div>
         </div>
         <ConnectionActions
