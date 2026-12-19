@@ -63,24 +63,24 @@ export function ObjectContextMenu({ obj, menuPosition, protocol, capabilities, d
 
             return (
               <>
+                <button
+                  onClick={() => onAction('download', obj)}
+                  className={menuBtn()}
+                >
+                  <Download className="w-4 h-4 shrink-0" />
+                  <span>{obj.objectType === 'folder' ? 'Download folder…' : 'Download'}</span>
+                </button>
+                {downloadDestination && (
+                  <button
+                    onClick={() => onAction('downloadHere', obj)}
+                    className={menuBtn()}
+                  >
+                    <FolderDown className="w-4 h-4 shrink-0" />
+                    <span>Download here</span>
+                  </button>
+                )}
                 {obj.objectType === 'file' && (
                   <>
-                    <button
-                      onClick={() => onAction('download', obj)}
-                      className={menuBtn()}
-                    >
-                      <Download className="w-4 h-4 shrink-0" />
-                      <span>Download</span>
-                    </button>
-                    {downloadDestination && (
-                      <button
-                        onClick={() => onAction('downloadHere', obj)}
-                        className={menuBtn()}
-                      >
-                        <FolderDown className="w-4 h-4 shrink-0" />
-                        <span>Download here</span>
-                      </button>
-                    )}
                     {isPreviewableFile(obj.fullKey, protocol) && (
                       <button
                         onClick={() => onAction('preview', obj)}
