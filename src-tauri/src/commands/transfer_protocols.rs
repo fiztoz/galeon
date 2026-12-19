@@ -99,6 +99,7 @@ where
             let _ = handle.emit(
                 "transfer-retrying",
                 TransferRetryingPayload {
+                    id: control.id.clone(),
                     remote_key: remote_key.clone(),
                     attempt: attempt + 1,
                     max_attempts: transfer_retry::TRANSFER_MAX_ATTEMPTS,
@@ -234,6 +235,7 @@ pub(crate) async fn perform_download(
         let _ = app_handle.emit(
             "transfer-progress",
             TransferProgressPayload {
+                id: transfer_id_of(&control),
                 remote_key: remote_key.clone(),
                 bytes_transferred,
                 total_bytes,
@@ -247,10 +249,16 @@ pub(crate) async fn perform_download(
     file.flush().await.map_err(|e| e.to_string())?;
     drop(file);
 
-    let _ = app_handle.emit("transfer-verifying", &remote_key);
+    let _ = app_handle.emit(
+        "transfer-verifying",
+        transfer_step_payload(&control, &remote_key),
+    );
     finalize_download(&part_path, &local_path, total_bytes, meta.etag()).await?;
 
-    let _ = app_handle.emit("transfer-complete", remote_key);
+    let _ = app_handle.emit(
+        "transfer-complete",
+        transfer_step_payload(&control, &remote_key),
+    );
 
     Ok(())
 }
@@ -367,6 +375,7 @@ pub(crate) async fn perform_upload(
             let _ = app_handle.emit(
                 "transfer-progress",
                 TransferProgressPayload {
+                    id: transfer_id_of(&control),
                     remote_key: remote_key.clone(),
                     bytes_transferred,
                     total_bytes,
@@ -432,6 +441,7 @@ pub(crate) async fn perform_upload(
             let _ = app_handle.emit(
                 "transfer-progress",
                 TransferProgressPayload {
+                    id: transfer_id_of(&control),
                     remote_key: remote_key.clone(),
                     bytes_transferred,
                     total_bytes,
@@ -465,7 +475,10 @@ pub(crate) async fn perform_upload(
         return Err(e);
     }
 
-    let _ = app_handle.emit("transfer-complete", remote_key);
+    let _ = app_handle.emit(
+        "transfer-complete",
+        transfer_step_payload(&control, &remote_key),
+    );
 
     Ok(())
 }

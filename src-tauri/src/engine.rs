@@ -152,6 +152,11 @@ pub(crate) fn ms_to_rfc3339(ms: u64) -> String {
         .unwrap_or_default()
 }
 
+/// The id a transfer's events carry, or `None` for work outside the queue.
+pub(crate) fn transfer_id_of(control: &Option<TransferControl>) -> Option<String> {
+    control.as_ref().map(|c| c.id.clone())
+}
+
 impl GaleonEngine {
     pub async fn register_transfer(&self, id: String) -> TransferControl {
         let control = TransferControl {

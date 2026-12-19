@@ -92,6 +92,7 @@ pub(crate) async fn perform_ftp_download(
                 let _ = handle.emit(
                     "transfer-progress",
                     TransferProgressPayload {
+                        id: transfer_id_of(&ctrl),
                         remote_key: rk.clone(),
                         bytes_transferred: xfer,
                         total_bytes: total,
@@ -108,6 +109,7 @@ pub(crate) async fn perform_ftp_download(
         let _ = handle.emit(
             "transfer-progress",
             TransferProgressPayload {
+                id: transfer_id_of(&ctrl),
                 remote_key: rk.clone(),
                 bytes_transferred: xfer,
                 total_bytes: total,
@@ -127,7 +129,10 @@ pub(crate) async fn perform_ftp_download(
         .await
         .map_err(|e| format!("Rename failed: {}", e))?;
 
-    let _ = app_handle.emit("transfer-verifying", &remote_key);
+    let _ = app_handle.emit(
+        "transfer-verifying",
+        transfer_step_payload(&control, &remote_key),
+    );
 
     // Size verification (no checksum for FTP)
     let local_meta = tokio::fs::metadata(&local_path)
@@ -142,7 +147,10 @@ pub(crate) async fn perform_ftp_download(
         ));
     }
 
-    let _ = app_handle.emit("transfer-complete", remote_key);
+    let _ = app_handle.emit(
+        "transfer-complete",
+        transfer_step_payload(&control, &remote_key),
+    );
 
     Ok(())
 }
@@ -193,6 +201,7 @@ pub(crate) async fn perform_ftp_upload(
         let _ = handle.emit(
             "transfer-progress",
             TransferProgressPayload {
+                id: transfer_id_of(&ctrl),
                 remote_key: rk.clone(),
                 bytes_transferred: total_bytes,
                 total_bytes,
@@ -207,7 +216,10 @@ pub(crate) async fn perform_ftp_upload(
     .await
     .map_err(|e| format!("Blocking task panicked: {}", e))??;
 
-    let _ = app_handle.emit("transfer-complete", remote_key);
+    let _ = app_handle.emit(
+        "transfer-complete",
+        transfer_step_payload(&control, &remote_key),
+    );
 
     Ok(())
 }
