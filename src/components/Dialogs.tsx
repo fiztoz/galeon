@@ -111,6 +111,68 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   </Dialog>
 );
 
+export interface ConfirmDeleteDialogProps {
+  title: React.ReactNode;
+  /** What goes away, in plain words. */
+  children?: React.ReactNode;
+  confirmLabel?: string;
+  onCancel: () => void;
+  /** Runs the delete. The dialog stays open, showing the error, if it throws. */
+  onConfirm: () => Promise<void> | void;
+  /** Called once the delete succeeded. */
+  onDone: () => void;
+}
+
+/**
+ * Danger-tone confirmation that runs an async delete itself, so the caller
+ * gets busy state and a visible error instead of a silently dropped rejection.
+ */
+export const ConfirmDeleteDialog: React.FC<ConfirmDeleteDialogProps> = ({
+  title,
+  children,
+  confirmLabel = 'Delete',
+  onCancel,
+  onConfirm,
+  onDone,
+}) => {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onConfirm();
+      onDone();
+    } catch (err) {
+      setError(typeof err === 'string' ? err : err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      title={title}
+      titleClassName="mb-2"
+      onClose={busy ? undefined : onCancel}
+      footer={
+        <>
+          <button type="button" onClick={onCancel} disabled={busy} className={cancelBtn}>Cancel</button>
+          <button type="button" onClick={run} disabled={busy} className={`${dangerBtn} disabled:opacity-50`}>
+            {busy ? 'Deleting…' : confirmLabel}
+          </button>
+        </>
+      }
+    >
+      <div className="text-sm text-zinc-400 mb-4">{children}</div>
+      {error && (
+        <p role="alert" className="text-sm text-status-danger mb-4">
+          Couldn&apos;t delete: {error}
+        </p>
+      )}
+    </Dialog>
+  );
+};
+
 export interface TextPromptDialogProps {
   title: string;
   placeholder: string;
