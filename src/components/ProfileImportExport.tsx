@@ -1,5 +1,6 @@
 import { Select } from './Select';
 import React, { useState } from 'react';
+import { ModalSurface } from './ModalSurface';
 import { invoke } from '@tauri-apps/api/core';
 import { save, open } from '@tauri-apps/plugin-dialog';
 import { ConnectionProfile } from '../types';
@@ -288,8 +289,8 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
 
       {/* Export Profiles Modal */}
       {io.kind === 'export' && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-zinc-900 border border-zinc-800 galeon-modal-panel rounded-xl p-6 w-[26rem] max-w-[95vw] shadow-2xl">
+        <ModalSurface label="Export profiles" onClose={closeModal} className="bg-zinc-900 border border-zinc-800 galeon-modal-panel rounded-xl p-6 w-[26rem] max-w-[95vw] shadow-2xl">
+          <div>
             <h3 className="text-lg font-semibold mb-1">Export profiles</h3>
             <p className="text-xs text-zinc-500 mb-4">
               Share connection settings across machines. Secrets are omitted by default.
@@ -372,13 +373,13 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </ModalSurface>
       )}
 
       {/* Import Profiles Modal */}
       {io.kind === 'import' && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-zinc-900 border border-zinc-800 galeon-modal-panel rounded-xl p-6 w-[26rem] max-w-[95vw] shadow-2xl">
+        <ModalSurface label={secretsPhase ? 'Confirm secret import' : 'Import profiles'} onClose={closeModal} className="bg-zinc-900 border border-zinc-800 galeon-modal-panel rounded-xl p-6 w-[26rem] max-w-[95vw] shadow-2xl">
+          <div>
             <h3 className="text-lg font-semibold mb-1">
               {secretsPhase ? 'Confirm secret import' : 'Import profiles'}
             </h3>
@@ -510,7 +511,7 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
               )}
             </div>
           </div>
-        </div>
+        </ModalSurface>
       )}
     </>
   );

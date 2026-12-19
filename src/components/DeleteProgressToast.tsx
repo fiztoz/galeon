@@ -1,5 +1,6 @@
 import React from 'react';
 import { Loader2, Trash2, X, CheckCircle, XCircle } from 'lucide-react';
+import { IconButton } from './IconButton';
 
 export interface DeleteProgress {
   jobId: string;
@@ -54,13 +55,13 @@ export const DeleteProgressToast: React.FC<DeleteProgressToastProps> = ({
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-medium text-zinc-100">{title}</p>
             {complete ? (
-              <button
+              <IconButton
+                label="Dismiss"
                 onClick={onDismiss}
                 className="text-zinc-500 hover:text-zinc-300 transition-colors"
-                title="Dismiss"
               >
-                <X className="w-4 h-4" />
-              </button>
+                <X className="w-4 h-4" aria-hidden="true" />
+              </IconButton>
             ) : (
               <button
                 onClick={onCancel}

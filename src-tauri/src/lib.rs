@@ -116,6 +116,7 @@ pub fn run() {
             connect_bucket,
             connect_storage,
             list_directory,
+            list_folder_files,
             initiate_download,
             initiate_upload,
             check_remote_exists,

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Server, Database, Pencil, Trash2, Plus, Search } from 'lucide-react';
 import type { ConnectionProfile } from '../../types';
 import { ProfileImportExport } from '../ProfileImportExport';
+import { ConfirmDeleteDialog } from '../Dialogs';
 import { defaultPortFor } from './defaults';
 
 interface ProfileSidebarProps {
@@ -12,7 +13,8 @@ interface ProfileSidebarProps {
   onRowClick: (profile: ConnectionProfile) => (e: React.MouseEvent) => void;
   onRowDoubleClick: (profile: ConnectionProfile) => void;
   onEdit: (profile: ConnectionProfile) => void;
-  onDelete: (profileId: string) => void;
+  /** Runs after the user confirms; a rejection is shown in the dialog. */
+  onDelete: (profileId: string) => Promise<void> | void;
   onReloadProfiles?: () => Promise<void>;
   onImportComplete: () => void;
   onNewConnection: () => void;
@@ -39,6 +41,7 @@ export const ProfileSidebar: React.FC<ProfileSidebarProps> = ({
   onNewConnection,
 }) => {
   const [filter, setFilter] = useState('');
+  const [pendingDelete, setPendingDelete] = useState<ConnectionProfile | null>(null);
 
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -172,7 +175,7 @@ export const ProfileSidebar: React.FC<ProfileSidebarProps> = ({
                     type="button"
                     aria-label={`Delete ${profile.name}`}
                     title="Delete profile"
-                    onClick={() => onDelete(profile.id)}
+                    onClick={() => setPendingDelete(profile)}
                     className="p-1.5 hover:bg-zinc-700 rounded text-zinc-400 hover:text-status-danger"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -198,6 +201,17 @@ export const ProfileSidebar: React.FC<ProfileSidebarProps> = ({
           </div>
         )}
       </div>
+
+      {pendingDelete && (
+        <ConfirmDeleteDialog
+          title={`Delete “${pendingDelete.name}”?`}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => onDelete(pendingDelete.id)}
+          onDone={() => setPendingDelete(null)}
+        >
+          The profile and its saved password or keys are removed from this computer. This can&apos;t be undone.
+        </ConfirmDeleteDialog>
+      )}
     </aside>
   );
 };

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -9,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Select } from './Select';
+import { ConfirmDeleteDialog } from './Dialogs';
 import { SyncRunHistory } from './SyncRunHistory';
 import type { SyncRunLog } from '../hooks/useSyncRunLog';
 import type { ConnectionProfile } from '../types';
@@ -41,7 +42,8 @@ type Props = {
   onUpdateSchedule: (profileId: string, profile: SyncProfile, patch: Partial<SyncSchedule>) => void;
   onBudgetEdit: (profileId: string, value: number) => void;
   onSaveSchedule: (profile: SyncProfile) => void;
-  onDeleteProfile: (profileId: string) => void;
+  /** Runs after the user confirms; a rejection is shown in the dialog. */
+  onDeleteProfile: (profileId: string) => Promise<void> | void;
   /** Load a saved profile back into the form, ready to run. */
   onLoadProfile: (profile: SyncProfile) => void;
 };
@@ -50,7 +52,7 @@ type Props = {
  * The saved-profiles view: the profiles themselves, their schedules, and what
  * each run did.
  *
- * Nothing here computes a plan or deletes anything — the panel owns the
+ * Nothing here computes a plan or deletes files — the panel owns the
  * execution, and this view only edits what the panel will run.
  */
 export const SyncProfilesView: React.FC<Props> = ({
@@ -67,7 +69,9 @@ export const SyncProfilesView: React.FC<Props> = ({
   onSaveSchedule,
   onDeleteProfile,
   onLoadProfile,
-}) => (
+}) => {
+  const [pendingDelete, setPendingDelete] = useState<SyncProfile | null>(null);
+  return (
   <div className="p-6">
     {syncProfiles.length === 0 ? (
       <div className="text-center py-12 text-zinc-500">
@@ -133,7 +137,7 @@ export const SyncProfilesView: React.FC<Props> = ({
                     </div>
                   )}
                 </div>
-                <div className="flex items-center space-x-2 ml-3 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center space-x-2 ml-3 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                   <button
                     onClick={() => onLoadProfile(sp)}
                     className="flex items-center space-x-1 px-3 py-1.5 text-xs rounded-lg bg-gale-teal text-on-accent font-semibold hover:bg-deep-current hover:text-white transition-colors"
@@ -143,7 +147,9 @@ export const SyncProfilesView: React.FC<Props> = ({
                     <span>Run</span>
                   </button>
                   <button
-                    onClick={() => onDeleteProfile(sp.id)}
+                    type="button"
+                    onClick={() => setPendingDelete(sp)}
+                    aria-label={`Delete ${sp.name}`}
                     className="p-1.5 text-zinc-500 hover:text-status-danger transition-colors rounded"
                     title="Delete profile"
                   >
@@ -283,5 +289,19 @@ export const SyncProfilesView: React.FC<Props> = ({
 
     {/* What each run actually did — deletions included. */}
     <SyncRunHistory log={runLog} />
+
+    {pendingDelete && (
+      <ConfirmDeleteDialog
+        title={`Delete “${pendingDelete.name}”?`}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => onDeleteProfile(pendingDelete.id)}
+        onDone={() => setPendingDelete(null)}
+      >
+        {pendingDelete.schedule?.enabled
+          ? 'The sync profile and its schedule are removed, so it stops running on its own. Files already synced are not touched.'
+          : 'The sync profile is removed. Files already synced are not touched.'}
+      </ConfirmDeleteDialog>
+    )}
   </div>
-);
+  );
+};

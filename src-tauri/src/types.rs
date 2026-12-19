@@ -295,3 +295,14 @@ pub struct ProtocolCapabilities {
 // ============================================================================
 // Phase 11 — One-Way Sync & Diff ("Carrack")
 // ============================================================================
+
+/// One file inside a remote folder picked for download: its full key and its
+/// path relative to that folder (forward slashes), so the UI can rebuild the
+/// folder's tree under a local destination.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderFile {
+    pub remote_key: String,
+    pub relative_path: String,
+    pub size_bytes: u64,
+}
