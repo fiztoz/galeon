@@ -82,8 +82,8 @@ export const DeleteProgressToast: React.FC<DeleteProgressToastProps> = ({
                 complete && failed
                   ? 'bg-amber-500'
                   : complete
-                    ? 'bg-gradient-to-r from-gale-teal to-emerald-400'
-                    : 'bg-gradient-to-r from-doubloon via-amber-500 to-amber-400'
+                    ? 'bg-status-success'
+                    : 'bg-doubloon'
               }`}
               style={{ width: `${complete ? 100 : pct}%` }}
             />

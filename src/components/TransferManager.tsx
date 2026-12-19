@@ -41,14 +41,15 @@ export interface TransferQueueEntry {
   error: string | null;
 }
 
-// Brand progress bar colors (doubloon = in motion, gale-teal = done, red-500 = failed)
+// Progress fills per DESIGN.md: solid colours, no gradients or pulsing.
+// Doubloon = in motion, emerald = done, red = failed, teal = checking.
 const progressBarColor = (status: TransferState['status']) => {
-  if (status === 'failed') return 'bg-red-500';
-  if (status === 'completed') return 'bg-gradient-to-r from-gale-teal to-emerald-400';
-  if (status === 'verifying') return 'bg-gradient-to-r from-gale-teal to-emerald-400 animate-pulse';
+  if (status === 'failed') return 'bg-status-danger';
+  if (status === 'completed') return 'bg-status-success';
+  if (status === 'verifying') return 'bg-gale-teal';
   if (status === 'paused') return 'bg-zinc-700';
-  if (status === 'retrying') return 'bg-amber-600/80 animate-pulse';
-  return 'bg-gradient-to-r from-doubloon via-amber-500 to-amber-400';
+  if (status === 'retrying') return 'bg-status-warning';
+  return 'bg-doubloon';
 };
 
 const statusChip = (status: TransferState['status']) => {
@@ -62,13 +63,13 @@ const statusChip = (status: TransferState['status']) => {
     case 'paused':
       return <span className="px-2 py-0.5 rounded-full text-[10px] bg-zinc-800/50 text-zinc-500 border border-zinc-700/20">Paused</span>;
     case 'completed':
-      return <span className="px-2 py-0.5 rounded-full text-[10px] bg-gale-teal/15 text-gale-teal border border-gale-teal/20">Completed</span>;
+      return <span className="px-2 py-0.5 rounded-full text-[10px] bg-status-success/10 text-status-success border border-status-success/30">Completed</span>;
     case 'failed':
       return <span className="px-2 py-0.5 rounded-full text-[10px] bg-status-danger/10 text-status-danger border border-status-danger/30">Failed</span>;
     case 'cancelled':
       return <span className="px-2 py-0.5 rounded-full text-[10px] bg-zinc-800/50 text-zinc-500 border border-zinc-700/20">Cancelled</span>;
     case 'verifying':
-      return <span className="px-2 py-0.5 rounded-full text-[10px] bg-gale-teal/15 text-gale-teal animate-pulse border border-gale-teal/20">Verifying</span>;
+      return <span className="px-2 py-0.5 rounded-full text-[10px] bg-gale-teal/15 text-gale-teal border border-gale-teal/20">Verifying</span>;
   }
 };
 
@@ -482,7 +483,7 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
       >
         <div className="flex items-center space-x-3">
           {activeCount > 0 ? (
-            <span className="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded-full bg-doubloon/20 text-doubloon border border-doubloon/30 animate-pulse">
+            <span className="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded-full bg-doubloon/20 text-doubloon border border-doubloon/30">
               {activeCount} Active
             </span>
           ) : (
@@ -526,9 +527,9 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
               <div className="flex justify-between items-center text-xs">
                 <div className="flex items-center space-x-2 max-w-md">
                   {transfer.direction === 'upload' ? (
-                    <ArrowUpFromLine className="w-3.5 h-3.5 text-doubloon shrink-0" />
+                    <ArrowUpFromLine className="w-3.5 h-3.5 text-zinc-400 shrink-0" role="img" aria-label="Upload" />
                   ) : (
-                    <ArrowDownToLine className="w-3.5 h-3.5 text-gale-teal shrink-0" />
+                    <ArrowDownToLine className="w-3.5 h-3.5 text-zinc-400 shrink-0" role="img" aria-label="Download" />
                   )}
                   <span className="font-medium truncate text-zinc-200">{transfer.remoteKey}</span>
                   {statusChip(transfer.status)}

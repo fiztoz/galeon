@@ -301,7 +301,7 @@ html[data-theme='light'] {
 }
 .ui-button:disabled { opacity: .45; cursor: not-allowed; }
 .ui-button-primary { background: var(--color-gale-teal); color: var(--color-on-accent); }
-.ui-button-primary:hover:not(:disabled) { background: #5eead4; }
+.ui-button-primary:hover:not(:disabled) { background: var(--color-deep-current); color: white; }
 .ui-button-secondary { background: var(--app-bg); color: var(--color-zinc-200); border-color: var(--color-zinc-700); }
 .ui-button-secondary:hover:not(:disabled) { background: var(--color-zinc-800); }
 .ui-button-ghost { color: var(--color-zinc-400); }
