@@ -3,11 +3,12 @@ import { useEffect, useRef, type ReactNode } from 'react';
 const focusable = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
 /** Native modal semantics: inert background, contained focus, Escape and focus return. */
-export function ModalSurface({ children, className, label, labelledBy, onClose }: {
+export function ModalSurface({ children, className, label, labelledBy, describedBy, onClose }: {
   children: ReactNode;
   className?: string;
   label?: string;
   labelledBy?: string;
+  describedBy?: string;
   onClose?: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -29,6 +30,7 @@ export function ModalSurface({ children, className, label, labelledBy, onClose }
       className={`galeon-dialog galeon-scrollbar ${className ?? ''}`}
       aria-label={label}
       aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
       aria-modal="true"
       onCancel={(event) => { event.preventDefault(); onClose?.(); }}
       onKeyDown={(event) => {
