@@ -15,6 +15,14 @@ pub async fn initiate_download(
         return Err("Path traversal detected".to_string());
     }
 
+    // A folder download targets paths inside subfolders that may not exist yet.
+    if let Some(parent) = std::path::Path::new(&local_path).parent() {
+        if !parent.as_os_str().is_empty() && !parent.exists() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Couldn't create folder {}: {}", parent.display(), e))?;
+        }
+    }
+
     let sessions = state.active_sessions.read().await;
     let session = sessions
         .get(&session_id)
