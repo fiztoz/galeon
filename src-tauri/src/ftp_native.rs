@@ -49,6 +49,25 @@ pub struct FtpEntry {
     pub last_modified: Option<String>,
 }
 
+/// Largest file an FTP preview will fetch. FTP can only send a whole file,
+/// so this bounds the memory one preview can take.
+pub const FTP_PREVIEW_MAX_FILE: u64 = 25 * 1024 * 1024;
+
+/// Refuse a preview whose whole file is over `FTP_PREVIEW_MAX_FILE`.
+pub(crate) fn check_ftp_preview_size(size: u64) -> Result<(), String> {
+    if size > FTP_PREVIEW_MAX_FILE {
+        Err("This file is too large to preview over FTP. Download it to view.".to_string())
+    } else {
+        Ok(())
+    }
+}
+
+/// The first `max_bytes` of `data`.
+pub(crate) fn head_of(mut data: Vec<u8>, max_bytes: u64) -> Vec<u8> {
+    data.truncate(usize::try_from(max_bytes).unwrap_or(usize::MAX));
+    data
+}
+
 pub struct FtpSession {
     pub stream: NativeTlsFtpStream,
     pub current_dir: String,
@@ -152,6 +171,20 @@ impl FtpSession {
         Ok(())
     }
 
+    /// Read at most `max_bytes` from the start of `path`, for an inline
+    /// preview. FTP has no ranged read, so this fetches the whole file and
+    /// keeps the head; files over `FTP_PREVIEW_MAX_FILE` are refused rather
+    /// than pulled into memory.
+    pub fn read_head(&mut self, path: &str, max_bytes: u64) -> Result<Vec<u8>, String> {
+        validate_ftp_argument(path, "path")?;
+        check_ftp_preview_size(self.file_size(path)?)?;
+        let cursor = self
+            .stream
+            .retr_as_buffer(path)
+            .map_err(|e| format!("RETR {}: {}", path, e))?;
+        Ok(head_of(cursor.into_inner(), max_bytes))
+    }
+
     pub fn upload(&mut self, local: &str, remote: &str) -> Result<(), String> {
         validate_ftp_argument(remote, "remote path")?;
         let mut file =
@@ -220,6 +253,18 @@ impl FtpSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_ftp_preview_refuses_files_over_the_cap() {
+        assert!(check_ftp_preview_size(FTP_PREVIEW_MAX_FILE).is_ok());
+        assert!(check_ftp_preview_size(FTP_PREVIEW_MAX_FILE + 1).is_err());
+    }
+
+    #[test]
+    fn an_ftp_preview_keeps_only_the_head() {
+        assert_eq!(head_of(b"hello world".to_vec(), 5), b"hello".to_vec());
+        assert_eq!(head_of(b"hi".to_vec(), 5), b"hi".to_vec());
+    }
 
     #[test]
     fn ftp_arguments_reject_crlf_in_credentials_and_paths() {

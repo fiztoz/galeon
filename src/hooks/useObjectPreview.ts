@@ -14,6 +14,7 @@ import {
   PREVIEW_BINARY_MAX,
   PREVIEW_TEXT_BYTES,
   previewKindFor,
+  protocolSupportsPreview,
   type PreviewKind,
 } from '../components/preview/previewModel';
 
@@ -68,8 +69,8 @@ export function useObjectPreview({
   }, [object, sessionId]);
 
   // Build an inline preview, but only for common, previewable types — the gate is
-  // the resolved content type, not the raw file. Native SFTP/FTP expose no content
-  // type, so preview is offered for S3 objects only.
+  // the resolved content type, not the raw file. Native SFTP/FTP store no content
+  // type, so theirs comes from the file extension.
   useEffect(() => {
     // Reset on every change and revoke any object URL from the previous object.
     setPreviewKind(null);
@@ -83,8 +84,7 @@ export function useObjectPreview({
       return null;
     });
 
-    const isS3Session = !protocol || protocol === 's3';
-    if (!open || !object || object.objectType !== 'file' || !isS3Session) return;
+    if (!open || !object || object.objectType !== 'file' || !protocolSupportsPreview(protocol)) return;
 
     const kind = previewKindFor(contentType);
     if (!kind) return;

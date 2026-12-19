@@ -1,9 +1,10 @@
 /**
  * What Galeon will preview, and how.
  *
- * The gate is the resolved content type — S3 stores one, native SFTP/FTP do
- * not — so the drawer, the context menu, and the preview loader all consult
- * this one table instead of deciding for themselves. Pure: no React, no Tauri.
+ * The gate is the resolved content type: S3 metadata when there is some, the
+ * file extension otherwise (native SFTP/FTP store none). The drawer, the
+ * context menu, and the preview loader all consult this one table instead of
+ * deciding for themselves. Pure: no React, no Tauri.
  */
 import type { StorageProtocol } from '../../types';
 
@@ -68,12 +69,22 @@ export function previewKindFor(contentType: string | null): PreviewKind | null {
   return null;
 }
 
+/**
+ * Protocols whose sessions can read a preview: S3, and native SFTP and FTP,
+ * which take the type from the file extension. WebDAV, Azure and GCS are not
+ * offered yet.
+ */
+const PREVIEW_PROTOCOLS: ReadonlySet<StorageProtocol> = new Set(['s3', 'sftp', 'ftp', 'ftps']);
+
+export function protocolSupportsPreview(protocol?: StorageProtocol): boolean {
+  return !protocol || PREVIEW_PROTOCOLS.has(protocol);
+}
+
 export function isPreviewableFile(
   key: string,
   protocol?: StorageProtocol,
 ): boolean {
-  const isS3 = !protocol || protocol === 's3';
-  if (!isS3) return false;
+  if (!protocolSupportsPreview(protocol)) return false;
   return previewKindFor(deriveContentType(key)) !== null;
 }
 
