@@ -48,6 +48,10 @@ pub struct DirectoryListing {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct TransferProgressPayload {
+    /// The transfer's id, so two transfers of the same key stay apart in the
+    /// drawer. Absent for uploads outside the queue (an editor's re-upload).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub remote_key: String,
     pub bytes_transferred: u64,
     pub total_bytes: u64,
@@ -185,6 +189,9 @@ pub struct AppMetadata {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct TransferErrorPayload {
+    /// The transfer's id; absent for uploads outside the queue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub remote_key: String,
     pub error: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -200,10 +207,32 @@ pub(crate) fn transfer_error_payload(
     direction: &str,
 ) -> TransferErrorPayload {
     TransferErrorPayload {
+        id: None,
         remote_key: remote_key.into(),
         error: error.into(),
         local_path,
         direction: Some(direction.to_string()),
+    }
+}
+
+/// Payload of `transfer-verifying` and `transfer-complete`. These used to be
+/// the bare remote key, which made two transfers of one key indistinguishable.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferStepPayload {
+    /// The transfer's id; absent for uploads outside the queue.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub remote_key: String,
+}
+
+pub(crate) fn transfer_step_payload(
+    control: &Option<TransferControl>,
+    remote_key: &str,
+) -> TransferStepPayload {
+    TransferStepPayload {
+        id: transfer_id_of(control),
+        remote_key: remote_key.to_string(),
     }
 }
 
@@ -223,6 +252,7 @@ pub struct TransferStartedPayload {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct TransferRetryingPayload {
+    pub id: String,
     pub remote_key: String,
     pub attempt: u32,
     pub max_attempts: u32,
@@ -305,4 +335,35 @@ pub struct FolderFile {
     pub remote_key: String,
     pub relative_path: String,
     pub size_bytes: u64,
+}
+
+#[cfg(test)]
+mod transfer_payload_tests {
+    use super::*;
+
+    fn control(id: &str) -> Option<TransferControl> {
+        Some(TransferControl {
+            id: id.to_string(),
+            cancel: tokio_util::sync::CancellationToken::new(),
+            paused: Arc::new(AtomicBool::new(false)),
+            resume_notify: Arc::new(tokio::sync::Notify::new()),
+        })
+    }
+
+    #[test]
+    fn a_queued_transfer_step_carries_its_id() {
+        let json =
+            serde_json::to_value(transfer_step_payload(&control("t-1"), "docs/a.txt")).unwrap();
+        assert_eq!(json["id"], "t-1");
+        assert_eq!(json["remoteKey"], "docs/a.txt");
+    }
+
+    #[test]
+    fn a_step_outside_the_queue_has_no_id() {
+        // An editor's re-upload runs without a control; the drawer falls back
+        // to the remote key for it.
+        let json = serde_json::to_value(transfer_step_payload(&None, "docs/a.txt")).unwrap();
+        assert!(json.get("id").is_none());
+        assert_eq!(json["remoteKey"], "docs/a.txt");
+    }
 }
