@@ -5,6 +5,8 @@ import { ArrowDownToLine, ArrowUpFromLine, Loader2, Pause, Play, X, RotateCcw } 
 import { formatSize } from './Explorer';
 import { shouldPersistProgress } from './transferPersist';
 import { ConfirmDialog } from './Dialogs';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { findTransferRow, newRowKey, withoutRow } from '../transferRows';
 
 export interface TransferState {
   id: string;
@@ -129,6 +131,16 @@ export function formatEta(seconds: number): string {
   return `${h}h ${m % 60}m`;
 }
 
+/** Payload of `transfer-verifying` / `transfer-complete` (Rust `TransferStepPayload`). */
+interface TransferStep {
+  /** Absent for uploads outside the queue, such as an editor's re-upload. */
+  id?: string;
+  remoteKey: string;
+}
+
+/** First guess at a drawer row's height, corrected once the row is measured. */
+const ESTIMATED_ROW_HEIGHT = 76;
+
 interface TransferManagerProps {
   onRetry?: (transfer: TransferState) => void;
 }
@@ -154,7 +166,7 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
     },
     [],
   );
-  // When each transfer (by remote key) was last written to the queue.
+  // When each transfer (by row key) was last written to the queue.
   const lastPersistedAtRef = useRef<Map<string, number>>(new Map());
 
   // Load persisted transfers on mount
@@ -171,7 +183,7 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
           updateTransfers(prev => {
             const updated = { ...prev };
             for (const entry of queue) {
-              updated[entry.remote_key] = {
+              updated[entry.id] = {
                 id: entry.id,
                 remoteKey: entry.remote_key,
                 bytesTransferred: entry.bytes_transferred,
@@ -197,7 +209,7 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
 
   // Persist transfer to queue
   const persistTransfer = useCallback(async (transfer: TransferState) => {
-    lastPersistedAtRef.current.set(transfer.remoteKey, Date.now());
+    lastPersistedAtRef.current.set(transfer.id, Date.now());
     try {
       const entry: TransferQueueEntry = {
         id: transfer.id,
@@ -228,7 +240,7 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
       profileId: string;
     }>('transfer-started', (event) => {
       const p = event.payload;
-      const existing = transfersRef.current[p.remoteKey];
+      const existing = transfersRef.current[p.id];
       const updated: TransferState = {
         id: p.id,
         remoteKey: p.remoteKey,
@@ -241,12 +253,13 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
         profileId: p.profileId || existing?.profileId,
         localPath: p.localPath || existing?.localPath,
       };
-      updateTransfers((prev) => ({ ...prev, [p.remoteKey]: updated }));
+      updateTransfers((prev) => ({ ...prev, [p.id]: updated }));
       persistTransfer(updated);
       setIsOpen(true);
     });
 
     const unlistenProgress = listen<{
+      id?: string;
       remoteKey: string;
       bytesTransferred: number;
       totalBytes: number;
@@ -255,9 +268,11 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
       direction: string;
     }>('transfer-progress', (event) => {
       const payload = event.payload;
-      const existing = transfersRef.current[payload.remoteKey];
+      const key = findTransferRow(transfersRef.current, payload.id, payload.remoteKey)
+        ?? newRowKey(payload.id, payload.remoteKey);
+      const existing = transfersRef.current[key];
       const updated: TransferState = {
-        id: existing?.id || payload.remoteKey,
+        id: key,
         remoteKey: payload.remoteKey,
         bytesTransferred: payload.bytesTransferred,
         totalBytes: payload.totalBytes,
@@ -273,33 +288,39 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
       if (existing?.status === 'paused') {
         updated.status = 'paused';
       }
-      updateTransfers((prev) => ({ ...prev, [payload.remoteKey]: updated }));
+      updateTransfers((prev) => ({ ...prev, [key]: updated }));
       // Progress is saved at most every few seconds per transfer, so a crash
       // resumes from a recent offset without writing the queue on every chunk.
-      if (shouldPersistProgress(lastPersistedAtRef.current.get(payload.remoteKey), Date.now())) {
+      if (shouldPersistProgress(lastPersistedAtRef.current.get(key), Date.now())) {
         persistTransfer(updated);
       }
     });
 
-    const unlistenComplete = listen<string>('transfer-complete', (event) => {
-      const remoteKey = event.payload;
-      const item = transfersRef.current[remoteKey];
+    const unlistenComplete = listen<TransferStep>('transfer-complete', (event) => {
+      const key = findTransferRow(transfersRef.current, event.payload.id, event.payload.remoteKey);
+      const item = key ? transfersRef.current[key] : undefined;
       if (!item) return;
       const updated = { ...item, percentage: 100, status: 'completed' as const };
-      updateTransfers((prev) => ({ ...prev, [remoteKey]: updated }));
+      updateTransfers((prev) => ({ ...prev, [item.id]: updated }));
       persistTransfer(updated);
     });
 
     const unlistenFailed = listen<{
+      id?: string;
       remoteKey: string;
       error: string;
       localPath?: string;
       direction?: string;
     }>('transfer-failed', (event) => {
       const payload = event.payload;
-      const item = transfersRef.current[payload.remoteKey];
+      // A cancelled transfer also ends in transfer-failed ("Transfer
+      // cancelled"); its row already says cancelled, or is gone.
+      if (payload.error === 'Transfer cancelled') return;
+      const key = findTransferRow(transfersRef.current, payload.id, payload.remoteKey)
+        ?? newRowKey(payload.id, payload.remoteKey);
+      const item = transfersRef.current[key];
       const updated: TransferState = {
-        id: item?.id || payload.remoteKey,
+        id: key,
         remoteKey: payload.remoteKey,
         bytesTransferred: item?.bytesTransferred || 0,
         totalBytes: item?.totalBytes || 0,
@@ -311,11 +332,12 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
         profileId: item?.profileId,
         localPath: payload.localPath || item?.localPath,
       };
-      updateTransfers((prev) => ({ ...prev, [payload.remoteKey]: updated }));
+      updateTransfers((prev) => ({ ...prev, [key]: updated }));
       persistTransfer(updated);
     });
 
     const unlistenRetrying = listen<{
+      id: string;
       remoteKey: string;
       attempt: number;
       maxAttempts: number;
@@ -324,11 +346,11 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
     }>('transfer-retrying', (event) => {
       const p = event.payload;
       updateTransfers((prev) => {
-        const item = prev[p.remoteKey];
+        const item = prev[p.id];
         if (!item) return prev;
         return {
           ...prev,
-          [p.remoteKey]: {
+          [p.id]: {
             ...item,
             status: 'retrying',
             bytesPerSecond: 0,
@@ -344,12 +366,11 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
     const setStatus = (item: TransferState | undefined, status: TransferState['status']) => {
       if (!item) return undefined;
       const updated = { ...item, status };
-      updateTransfers((prev) => ({ ...prev, [item.remoteKey]: updated }));
+      updateTransfers((prev) => ({ ...prev, [item.id]: updated }));
       persistTransfer(updated);
       return updated;
     };
-    const byId = (transferId: string) =>
-      Object.values(transfersRef.current).find((t) => t.id === transferId);
+    const byId = (transferId: string) => transfersRef.current[transferId];
 
     const unlistenPaused = listen<string>('transfer-paused', (event) => {
       setStatus(byId(event.payload), 'paused');
@@ -359,8 +380,9 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
       setStatus(byId(event.payload), 'active');
     });
 
-    const unlistenVerifying = listen<string>('transfer-verifying', (event) => {
-      setStatus(transfersRef.current[event.payload], 'verifying');
+    const unlistenVerifying = listen<TransferStep>('transfer-verifying', (event) => {
+      const key = findTransferRow(transfersRef.current, event.payload.id, event.payload.remoteKey);
+      setStatus(key ? transfersRef.current[key] : undefined, 'verifying');
     });
 
     const unlistenCancelled = listen<string>('transfer-cancelled', (event) => {
@@ -368,11 +390,8 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
       if (!updated) return;
       // Remove cancelled transfers after a short delay
       setTimeout(() => {
-        updateTransfers((p) => {
-          const { [updated.remoteKey]: _, ...rest } = p;
-          return rest;
-        });
-        lastPersistedAtRef.current.delete(updated.remoteKey);
+        updateTransfers((p) => withoutRow(p, updated.id));
+        lastPersistedAtRef.current.delete(updated.id);
       }, 2000);
     });
 
@@ -404,10 +423,7 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
       // No live worker (transfer restored from a previous session):
       // mark it cancelled in the queue and drop the row locally.
       persistTransfer({ ...transfer, status: 'cancelled' });
-      updateTransfers((prev) => {
-        const { [transfer.remoteKey]: _, ...rest } = prev;
-        return rest;
-      });
+      updateTransfers((prev) => withoutRow(prev, transfer.id));
     }
   };
 
@@ -420,10 +436,7 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
       // Downloads pick up from the .part file offset automatically.
       if (onRetry && transfer.localPath) {
         onRetry(transfer);
-        updateTransfers((prev) => {
-          const { [transfer.remoteKey]: _, ...rest } = prev;
-          return rest;
-        });
+        updateTransfers((prev) => withoutRow(prev, transfer.id));
       }
     }
   };
@@ -459,10 +472,7 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
   const handleRetry = (transfer: TransferState) => {
     if (!onRetry) return;
     onRetry(transfer);
-    updateTransfers((prev) => {
-      const { [transfer.remoteKey]: _, ...rest } = prev;
-      return rest;
-    });
+    updateTransfers((prev) => withoutRow(prev, transfer.id));
   };
 
   const handleRetryFailed = () => {
@@ -478,6 +488,19 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
   };
 
   const transferList = Object.values(transfers);
+
+  // Only the rows in view are mounted, so a folder upload of thousands of
+  // files keeps the drawer responsive. Rows vary in height (an error line, a
+  // retry note), so each is measured once it renders.
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const rowVirtualizer = useVirtualizer({
+    count: isOpen ? transferList.length : 0,
+    getScrollElement: () => listRef.current,
+    estimateSize: () => ESTIMATED_ROW_HEIGHT,
+    overscan: 6,
+    getItemKey: (index) => transferList[index]?.id ?? index,
+  });
+
   const activeCount = transferList.filter((t) => t.status === 'active').length;
   const completedCount = transferList.filter((t) => t.status === 'completed').length;
   const cancellableCount = transferList.filter(cancellable).length;
@@ -576,9 +599,18 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
       </div>
 
       {isOpen && (
-        <div id={listId} className="flex-1 overflow-y-auto px-6 pb-6 space-y-4 divide-y divide-zinc-800/50 galeon-scrollbar">
-          {transferList.map((transfer) => (
-            <div key={transfer.remoteKey} className="pt-4 flex flex-col space-y-2">
+        <div id={listId} ref={listRef} className="flex-1 overflow-y-auto px-6 pb-6 galeon-scrollbar">
+          <div className="relative w-full" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+          {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+            const transfer = transferList[virtualRow.index];
+            return (
+            <div
+              key={transfer.id}
+              data-index={virtualRow.index}
+              ref={rowVirtualizer.measureElement}
+              className={`absolute left-0 top-0 w-full pt-4 pb-4 flex flex-col space-y-2 ${virtualRow.index > 0 ? 'border-t border-zinc-800/50' : ''}`}
+              style={{ transform: `translateY(${virtualRow.start}px)` }}
+            >
               <div className="flex justify-between items-center text-xs">
                 <div className="flex items-center space-x-2 max-w-md">
                   {transfer.direction === 'upload' ? (
@@ -693,7 +725,9 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
                 </span>
               </div>
             </div>
-          ))}
+            );
+          })}
+          </div>
         </div>
       )}
 
