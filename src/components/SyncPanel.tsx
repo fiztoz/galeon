@@ -22,11 +22,10 @@ import { ConnectionProfile, type SyncRunOutcome } from '../types';
 import { useSyncRunLog } from '../hooks/useSyncRunLog';
 import { SyncProfilesView } from './SyncProfilesView';
 import { SyncApplyStatus } from './SyncApplyStatus';
+import { SyncDiffList } from './SyncDiffList';
 import {
-  actionLabel,
   defaultSchedule,
   findOverwrites,
-  formatBytes,
   isDeleteAction,
   isSyncPlanStale,
   manualRunAttribution,
@@ -36,17 +35,6 @@ import {
   type SyncProfile,
   type SyncSchedule,
 } from '../syncModel';
-
-function actionIcon(action: SyncPlanEntry['action']) {
-  switch (action) {
-    // Direction is told by the arrow, not by colour: colour is kept for state.
-    case 'upload': return <ArrowUpFromLine className="w-3.5 h-3.5 text-zinc-400" />;
-    case 'download': return <ArrowDownToLine className="w-3.5 h-3.5 text-zinc-400" />;
-    case 'skip': return <Minus className="w-3.5 h-3.5 text-zinc-500" />;
-    case 'deleteRemote': return <Trash2 className="w-3.5 h-3.5 text-status-danger" />;
-    case 'deleteLocal': return <Trash2 className="w-3.5 h-3.5 text-status-danger" />;
-  }
-}
 
 // ── Props ────────────────────────────────────────────────────────────────────
 
@@ -439,14 +427,6 @@ export function SyncPanel({
   // comes from a plan that no longer describes the current inputs.
   const showConfirmBlock = confirmDeleteOpen && !planStale;
 
-  // Group plan entries by action
-  const groups: Record<string, SyncPlanEntry[]> = {};
-  const ORDER: SyncPlanEntry['action'][] = ['upload', 'download', 'deleteRemote', 'deleteLocal', 'skip'];
-  for (const action of ORDER) {
-    const entries = plan.filter((e) => e.action === action);
-    if (entries.length > 0) groups[action] = entries;
-  }
-
   // ── Render ───────────────────────────────────────────────────────────────
   // While an apply runs, Escape and Close do nothing: the run can't be walked
   // away from mid-way, and the panel closes itself when it finishes.
@@ -738,49 +718,8 @@ export function SyncPanel({
                 </div>
               )}
 
-              {/* Plan entries */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                {Object.entries(groups).map(([action, entries]) => (
-                  <div key={action}>
-                    <div className="flex items-center space-x-2 mb-2 px-1">
-                      {actionIcon(action as SyncPlanEntry['action'])}
-                      <span className={`text-xs font-semibold uppercase tracking-widest
-                        ${action === 'upload' || action === 'download' ? 'text-zinc-300'
-                          : isDeleteAction(action as SyncPlanEntry['action']) ? 'text-status-danger'
-                          : 'text-zinc-500'}`}>
-                        {actionLabel(action as SyncPlanEntry['action'])} ({entries.length})
-                      </span>
-                    </div>
-                    <div className="space-y-0.5 rounded-lg border border-zinc-800 overflow-hidden">
-                      {entries.map((entry, idx) => (
-                        <div
-                          key={idx}
-                          className={`flex items-center px-3 py-2 text-sm
-                            ${isDeleteAction(entry.action)
-                              ? 'bg-status-danger/10 border-l-2 border-red-500'
-                              : entry.action === 'skip'
-                              ? (idx % 2 === 0 ? 'bg-zinc-900/50' : 'bg-zinc-900/25')
-                              : (idx % 2 === 0 ? 'bg-zinc-800/30' : 'bg-zinc-800/15')}`}
-                        >
-                          <span className="flex-1 font-mono text-xs text-zinc-200 truncate">{entry.relativePath}</span>
-                          <span className="text-zinc-500 text-xs ml-3 shrink-0 hidden sm:block">{entry.reason}</span>
-                          <span className="font-mono text-xs text-zinc-500 ml-3 shrink-0 tabular-nums w-20 text-right">
-                            {formatBytes(entry.localSize ?? entry.remoteSize)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-                {plan.length === 0 && (
-                  <div className="text-center py-12 text-zinc-500">
-                    <Minus className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                    {diffLoading
-                      ? <p>Computing diff…</p>
-                      : <p>Everything is in sync</p>}
-                  </div>
-                )}
-              </div>
+              {/* Plan entries, windowed */}
+              <SyncDiffList plan={plan} diffLoading={diffLoading} />
 
               {/* Apply footer */}
               <div className="px-6 py-4 border-t border-zinc-800 shrink-0 space-y-3">

@@ -377,6 +377,23 @@ impl NativeSftpSession {
             .map_err(|e| format!("rename {} -> {}: {}", from, to, e))
     }
 
+    /// Read at most `max_bytes` from the start of `path`, for an inline
+    /// preview. Stops reading there, so a large file costs only the head.
+    pub fn read_head(&self, path: &str, max_bytes: u64) -> Result<Vec<u8>, String> {
+        let sftp = self
+            .session
+            .sftp()
+            .map_err(|e| format!("SFTP init: {}", e))?;
+        let rf = sftp
+            .open(Path::new(path))
+            .map_err(|e| format!("open remote {}: {}", path, e))?;
+        let mut out = Vec::new();
+        rf.take(max_bytes)
+            .read_to_end(&mut out)
+            .map_err(|e| format!("read: {}", e))?;
+        Ok(out)
+    }
+
     pub fn remove_all(&self, path: &str) -> Result<(), String> {
         for e in self.list_dir(path)? {
             if e.is_dir {

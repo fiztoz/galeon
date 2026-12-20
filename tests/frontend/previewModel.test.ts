@@ -25,12 +25,14 @@ test('the resolved content type decides what kind of preview it gets', () => {
   expect(previewKindFor(null)).toBe(null);
 });
 
-test('native protocols expose no content type, so they never preview', () => {
+test('S3, SFTP and FTP preview by extension; the HTTP protocols do not yet', () => {
   expect(isPreviewableFile('notes.md')).toBe(true);
   expect(isPreviewableFile('notes.md', 's3')).toBe(true);
-  expect(isPreviewableFile('notes.md', 'sftp')).toBe(false);
-  expect(isPreviewableFile('notes.md', 'ftp')).toBe(false);
+  expect(isPreviewableFile('notes.md', 'sftp')).toBe(true);
+  expect(isPreviewableFile('notes.md', 'ftp')).toBe(true);
+  expect(isPreviewableFile('notes.md', 'ftps')).toBe(true);
   expect(isPreviewableFile('notes.md', 'webdav')).toBe(false);
+  expect(isPreviewableFile('dump.bin', 'sftp')).toBe(false);
 });
 
 test('an unpreviewable extension stays metadata-only', () => {
