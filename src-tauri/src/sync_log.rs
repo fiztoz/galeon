@@ -53,6 +53,10 @@ pub struct SyncRunRecord {
     /// never capped (and on every record written before the budget existed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deletes_blocked: Option<BlockedDeletes>,
+    /// True when the user cancelled the run before it finished. A cancelled
+    /// run is never `succeeded`. Absent (false) on older records.
+    #[serde(default)]
+    pub cancelled: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -155,7 +159,7 @@ pub(crate) fn build_run_record(
         trigger: trigger.to_string(),
         started_at_ms,
         finished_at_ms,
-        succeeded: outcome.failures.is_empty(),
+        succeeded: outcome.failures.is_empty() && !outcome.cancelled,
         uploads: outcome.uploads,
         downloads: outcome.downloads,
         deletes: outcome.deletes,
@@ -175,6 +179,7 @@ pub(crate) fn build_run_record(
             errors
         },
         deletes_blocked,
+        cancelled: outcome.cancelled,
     }
 }
 
@@ -189,6 +194,7 @@ mod tests {
             deletes,
             deleted_paths: Vec::new(),
             failures: failures.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
         }
     }
 
@@ -213,6 +219,17 @@ mod tests {
         assert_eq!(r.uploads, 3);
         assert_eq!(r.deletes, 0);
         assert!(r.deleted_paths.is_empty());
+    }
+
+    #[test]
+    fn a_cancelled_run_is_not_successful() {
+        let mut o = outcome(1, 0, 0, &[]);
+        o.cancelled = true;
+        o.not_run = 4;
+        let r = build_run_record("p", "n", "localToRemote", "manual", 0, 1, &o, vec![], None);
+        assert!(r.cancelled);
+        assert!(!r.succeeded, "a cancelled run must not read as a clean run");
+        assert_eq!(r.failures, 0, "a cancel is not a failure");
     }
 
     #[test]
@@ -268,6 +285,7 @@ mod tests {
             deletes: 0,
             deleted_paths: Vec::new(),
             failures,
+            ..Default::default()
         };
         let r = build_run_record(
             "p",
@@ -364,6 +382,7 @@ mod io_tests {
                     deleted_paths: vec![format!("f{i}")],
                     errors: vec![],
                     deletes_blocked: None,
+                    cancelled: false,
                 }
             })
             .collect();

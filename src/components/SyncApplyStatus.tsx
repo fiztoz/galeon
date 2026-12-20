@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Ban, CheckCircle2, RotateCcw, X } from 'lucide-react';
 import type { SyncRunOutcome } from '../types';
 
 /**
@@ -11,14 +11,20 @@ import type { SyncRunOutcome } from '../types';
  */
 export function SyncApplyStatus({
   running,
+  cancelling,
   progress,
   outcome,
+  onCancel,
   onRetry,
 }: {
   running: boolean;
+  /** Cancel was pressed; the run is stopping its transfers. */
+  cancelling: boolean;
   progress: { done: number; total: number } | null;
   /** The finished run, success or not; null while running or before any run. */
   outcome: SyncRunOutcome | null;
+  /** Stop the running apply. What already ran stays applied. */
+  onCancel: () => void;
   /** Recompute the diff so what still differs can be applied again. */
   onRetry: () => void;
 }) {
@@ -27,7 +33,9 @@ export function SyncApplyStatus({
   const percent = total > 0 ? Math.round((done / total) * 100) : 0;
   const statusText = !running
     ? ''
-    : total === 0
+    : cancelling
+      ? 'Cancelling sync…'
+      : total === 0
       ? 'Starting sync…'
       : done < total
         ? `Starting ${done} of ${total} items`
@@ -53,11 +61,39 @@ export function SyncApplyStatus({
           >
             <div className="absolute inset-y-0 left-0 bg-doubloon transition-[width] duration-200" style={{ width: `${percent}%` }} />
           </div>
-          <p className="text-xs text-zinc-400 metric-text">{statusText}</p>
+          <div className="flex items-center gap-3">
+            <p className="text-xs text-zinc-400 metric-text">{statusText}</p>
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={cancelling}
+              className="ml-auto inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200 bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
+            >
+              <X className="w-3 h-3" aria-hidden="true" />
+              {cancelling ? 'Cancelling…' : 'Cancel sync'}
+            </button>
+          </div>
         </div>
       )}
 
-      {!running && outcome && outcome.failures.length === 0 && (
+      {!running && outcome && outcome.cancelled && outcome.failures.length === 0 && (
+        <div className="p-3 rounded-lg bg-zinc-800/60 border border-zinc-700 text-sm">
+          <p className="flex items-center gap-2 text-zinc-200">
+            <Ban className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{summary(outcome)}</span>
+          </p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200 bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg transition-colors"
+          >
+            <RotateCcw className="w-3 h-3" aria-hidden="true" />
+            Recompute what's left
+          </button>
+        </div>
+      )}
+
+      {!running && outcome && !outcome.cancelled && outcome.failures.length === 0 && (
         <p className="flex items-center gap-2 text-sm text-status-success">
           <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{summary(outcome)}</span>
@@ -70,6 +106,7 @@ export function SyncApplyStatus({
             <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>
               {outcome.failures.length} item{outcome.failures.length === 1 ? '' : 's'} failed
+              {outcome.cancelled ? ', then the sync was cancelled' : ''}
             </span>
           </p>
           <ul className="mt-2 max-h-28 overflow-y-auto space-y-0.5 text-xs text-zinc-300 font-mono galeon-scrollbar">
@@ -99,6 +136,16 @@ export const summary = (outcome: SyncRunOutcome): string => {
     outcome.deletes > 0 ? `${outcome.deletes} deleted` : '',
   ].filter(Boolean);
   const did = parts.length > 0 ? parts.join(', ') : 'nothing needed to change';
+  if (outcome.cancelled) {
+    const ran = parts.length > 0 ? parts.join(', ') : 'nothing changed';
+    const left = outcome.notRun > 0
+      ? `; ${outcome.notRun} item${outcome.notRun === 1 ? '' : 's'} didn't run`
+      : '';
+    const failed = outcome.failures.length > 0
+      ? `; ${outcome.failures.length} failed`
+      : '';
+    return `Sync cancelled: ${ran}${left}${failed}`;
+  }
   return outcome.failures.length > 0
     ? `Sync finished with ${outcome.failures.length} failure${outcome.failures.length === 1 ? '' : 's'}: ${did}`
     : `Synced: ${did}`;
