@@ -1,3 +1,15 @@
+## [Unreleased]
+
+### Added
+
+- **Read-only MCP server.** `galeon mcp` lets an AI app such as Claude
+  Desktop, Claude Code or Cursor list your saved connections, list folders,
+  find files by name and read files through them, over S3, SFTP, FTP/FTPS,
+  WebDAV, Azure Blob and GCS. Keys and passwords stay in the OS keychain and
+  are never sent to the AI app, and nothing can be written or deleted. The AI
+  app starts and stops the server; the Galeon window does not need to be open.
+  Setup: [docs/MCP.md](docs/MCP.md).
+
 ## [1.0.0-alpha.10] - 2026-12-12
 
 ### Fixed

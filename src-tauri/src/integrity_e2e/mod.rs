@@ -237,6 +237,7 @@ pub(super) fn generate_dummy_file(path: &std::path::Path, size: usize, pattern_b
 
 // Split by tier so no file grows past the AGENTS.md ~1000-line ceiling.
 mod boundaries;
+mod mcp;
 mod profiles;
 mod resume_conflicts;
 mod sync_scale;

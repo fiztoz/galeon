@@ -114,39 +114,6 @@ pub async fn read_object_preview(
         .clone();
     drop(sessions);
 
-    match session {
-        StorageSession::OpenDAL(op) => {
-            let meta = op.stat(&key).await.map_err(|e| e.to_string())?;
-            let end = meta.content_length().min(limit);
-            if end == 0 {
-                return Ok(tauri::ipc::Response::new(Vec::<u8>::new()));
-            }
-            let buf = op
-                .read_with(&key)
-                .range(0..end)
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(tauri::ipc::Response::new(buf.to_bytes().to_vec()))
-        }
-        // Native sessions are synchronous, so their reads run off the async
-        // runtime, like their transfers.
-        StorageSession::NativeSFTP(sftp) => {
-            let bytes = tokio::task::spawn_blocking(move || {
-                let session = sftp.lock().map_err(|e| format!("Lock: {}", e))?;
-                session.read_head(&key, limit)
-            })
-            .await
-            .map_err(|e| format!("Preview task failed: {}", e))??;
-            Ok(tauri::ipc::Response::new(bytes))
-        }
-        StorageSession::FTP(ftp) => {
-            let bytes = tokio::task::spawn_blocking(move || {
-                let mut session = ftp.lock().map_err(|e| format!("Lock: {}", e))?;
-                session.read_head(&key, limit)
-            })
-            .await
-            .map_err(|e| format!("Preview task failed: {}", e))??;
-            Ok(tauri::ipc::Response::new(bytes))
-        }
-    }
+    let bytes = object_read::read_object_head(&session, &key, limit).await?;
+    Ok(tauri::ipc::Response::new(bytes))
 }

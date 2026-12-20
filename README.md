@@ -45,6 +45,7 @@ Rust + Tauri + React, built as a modern alternative to Cyberduck and Transmit.<b
 - 🔄 One-way sync between a local folder and a remote prefix, on a schedule or on demand
 - 🔗 Presigned URL sharing (download and upload grants) with expiry control and history
 - 🔐 Connection profiles with secrets in the **OS keychain** — never in config files; export/import profiles with an explicit, hash-confirmed opt-in for secrets
+- 🤖 Read-only **MCP server** (`galeon mcp`) so AI apps can list, search and read files through your saved connections, without ever seeing the keys — see [docs/MCP.md](docs/MCP.md)
 
 ## Platform support
 
@@ -132,6 +133,7 @@ Stack: Tauri v2 · Rust (tokio + [OpenDAL](https://opendal.apache.org)) · React
 - [Roadmap](docs/ROADMAP.md) — Skiff → … → Carrack → **Tender (public ship, done)** → Galleon (store-grade install)
 - [macOS release](docs/RELEASE_MACOS.md) — tag-driven CI, ad-hoc signing, optional notarization, repository setup
 - [SFTP setup](docs/SFTP_SETUP_GUIDE.md) — key/password auth and troubleshooting
+- [MCP server](docs/MCP.md) — let AI apps (Claude, Cursor) browse and read your saved connections, read-only
 - [Test infrastructure](docs/TEST_INFRA.md) — MinIO-backed integration/e2e notes
 - [Design system](DESIGN.md) — semantic UI rules for agents and contributors
 - [Brand guidelines](branding/BRANDING.md) — logo system, palette, typography, voice
