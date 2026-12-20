@@ -93,6 +93,9 @@ pub struct GaleonEngine {
     pub prefix_size_jobs: Arc<RwLock<HashMap<String, Arc<AtomicBool>>>>,
     /// Cancellation flags for in-flight bulk delete jobs, keyed by job id.
     pub delete_jobs: Arc<RwLock<HashMap<String, Arc<AtomicBool>>>>,
+    /// Cancellation flags for in-flight manual sync runs, keyed by the run id
+    /// the sync panel sends with `execute_sync_plan`.
+    pub sync_runs: Arc<RwLock<HashMap<String, Arc<AtomicBool>>>>,
     /// Bounded LRU cache of S3 prefix size scans (session + prefix → totals).
     /// `pub(crate)` rather than private: `prefix_size` owns the cache logic and
     /// the command layer seeds it, now that both live outside this module.
@@ -112,6 +115,7 @@ impl Default for GaleonEngine {
             sync_scheduler_started: Arc::new(AtomicBool::new(false)),
             prefix_size_jobs: Arc::new(RwLock::new(HashMap::new())),
             delete_jobs: Arc::new(RwLock::new(HashMap::new())),
+            sync_runs: Arc::new(RwLock::new(HashMap::new())),
             prefix_size_cache: Arc::new(RwLock::new(PrefixSizeCache::new())),
         }
     }
@@ -130,6 +134,7 @@ impl Clone for GaleonEngine {
             sync_scheduler_started: Arc::clone(&self.sync_scheduler_started),
             prefix_size_jobs: Arc::clone(&self.prefix_size_jobs),
             delete_jobs: Arc::clone(&self.delete_jobs),
+            sync_runs: Arc::clone(&self.sync_runs),
             prefix_size_cache: Arc::clone(&self.prefix_size_cache),
         }
     }
@@ -150,6 +155,11 @@ pub(crate) fn ms_to_rfc3339(ms: u64) -> String {
         .single()
         .map(|dt| dt.to_rfc3339())
         .unwrap_or_default()
+}
+
+/// The id a transfer's events carry, or `None` for work outside the queue.
+pub(crate) fn transfer_id_of(control: &Option<TransferControl>) -> Option<String> {
+    control.as_ref().map(|c| c.id.clone())
 }
 
 impl GaleonEngine {

@@ -104,6 +104,14 @@ pub struct SyncRunOutcome {
     pub deleted_paths: Vec<String>,
     /// One entry per failed item, "<relative path>: <error>".
     pub failures: Vec<String>,
+    /// True when the user cancelled the run before it finished. What did run
+    /// stays applied; `not_run` counts what the cancel stopped.
+    #[serde(default)]
+    pub cancelled: bool,
+    /// Items the cancel stopped: never started, or transfers cancelled while
+    /// they ran. Always 0 for a run that was not cancelled.
+    #[serde(default)]
+    pub not_run: u32,
 }
 
 /// On success, returns what the run actually did. `failures` empty means the
@@ -117,6 +125,11 @@ pub struct SyncRunOutcome {
 /// must NOT pass them — it records its own run. Ad-hoc manual runs (no
 /// attribution) record under the generic name "Manual sync". A plan with no
 /// entries executes nothing, changes nothing, and is not recorded.
+///
+/// `run_id`, when given, makes the run cancellable with `cancel_sync_run`:
+/// the run stops starting items, cancels the transfers it already started,
+/// and returns with `cancelled` set. Deletes and transfers that already
+/// finished stay applied. The internal profile pipeline passes `None`.
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn execute_sync_plan(
@@ -130,6 +143,7 @@ pub async fn execute_sync_plan(
     profile_id: Option<String>,
     sync_profile_id: Option<String>,
     sync_profile_name: Option<String>,
+    run_id: Option<String>,
 ) -> Result<SyncRunOutcome, String> {
     use tauri::Emitter;
 
@@ -172,9 +186,25 @@ pub async fn execute_sync_plan(
     // because enqueueing succeeds for a file that turns out to be unreadable.
     let mut started: Vec<(String, String, &'static str)> = Vec::new();
 
+    // Registered only after the plan passed validation, so every return below
+    // this point goes through the single removal at the end.
+    let cancel_flag = Arc::new(AtomicBool::new(false));
+    if let Some(id) = &run_id {
+        state
+            .sync_runs
+            .write()
+            .await
+            .insert(id.clone(), cancel_flag.clone());
+    }
+    let mut cancelled = false;
+
     for entry in &plan {
         if entry.action == "skip" {
             continue;
+        }
+        if cancel_flag.load(Ordering::SeqCst) {
+            cancelled = true;
+            break;
         }
         if is_unsafe_relative_path(&entry.relative_path) {
             failures.push(format!("{}: path traversal detected", entry.relative_path));
@@ -269,20 +299,25 @@ pub async fn execute_sync_plan(
     // `initiate_*`), so awaiting them here costs no throughput; it only delays
     // the report until the work is done.
     let ids: Vec<String> = started.iter().map(|(id, _, _)| id.clone()).collect();
-    for failed_id in await_transfers(&app_handle, ids).await {
-        let (_, rel_path, dir) = started
-            .iter()
-            .find(|(id, _, _)| *id == failed_id.0)
-            .map(|(_, p, d)| (failed_id.0.clone(), p.clone(), *d))
-            .unwrap_or((failed_id.0.clone(), String::from("?"), "unknown"));
-        // The upload was counted when enqueued; it did not succeed.
-        match dir {
-            "upload" => uploads = uploads.saturating_sub(1),
-            "download" => downloads = downloads.saturating_sub(1),
-            _ => {}
-        }
-        failures.push(format!("{}: transfer failed ({})", rel_path, failed_id.1));
+    let ended = await_transfers(&app_handle, state.clone(), ids, &cancel_flag).await;
+    let cancel_requested = cancel_flag.load(Ordering::SeqCst);
+    let tally = tally_unfinished_transfers(&started, &ended, cancel_requested);
+    // A cancel that landed after the last transfer finished stopped nothing,
+    // so the run still reads as complete.
+    cancelled = cancelled || tally.stopped > 0;
+    uploads = uploads.saturating_sub(tally.uploads_lost);
+    downloads = downloads.saturating_sub(tally.downloads_lost);
+    failures.extend(tally.failures);
+
+    if let Some(id) = &run_id {
+        state.sync_runs.write().await.remove(id);
     }
+
+    let not_run = if cancelled {
+        (total.saturating_sub(done) as u32).saturating_add(tally.stopped)
+    } else {
+        0
+    };
 
     let outcome = SyncRunOutcome {
         uploads,
@@ -290,6 +325,8 @@ pub async fn execute_sync_plan(
         deletes,
         deleted_paths,
         failures,
+        cancelled,
+        not_run,
     };
 
     // The manual run's history row — the same record the internal profile
@@ -329,9 +366,82 @@ fn plan_coherent_direction(plan: &[SyncPlanEntry]) -> Option<Option<String>> {
     })
 }
 
+/// Stop a manual sync run started with this `run_id`. The run stops starting
+/// items and cancels the transfers it already started; it then returns its
+/// outcome to the `execute_sync_plan` call with `cancelled` set. Unknown or
+/// finished runs are ignored, like `cancel_delete_job`.
+#[tauri::command]
+pub async fn cancel_sync_run(
+    state: tauri::State<'_, GaleonEngine>,
+    run_id: String,
+) -> Result<(), String> {
+    if let Some(cancel) = state.sync_runs.read().await.get(&run_id) {
+        cancel.store(true, Ordering::SeqCst);
+    }
+    Ok(())
+}
+
+/// A transfer this run started that did not complete.
+#[derive(Debug, Clone, PartialEq)]
+struct UnfinishedTransfer {
+    id: String,
+    /// The queue status it ended in: "failed", "cancelled" or "timed out".
+    status: String,
+    /// The error to show, or the status when the queue recorded none.
+    message: String,
+}
+
+/// What the unfinished transfers take away from the provisional counts.
+#[derive(Debug, Default, PartialEq)]
+struct UnfinishedTally {
+    uploads_lost: u32,
+    downloads_lost: u32,
+    /// Transfers the run's own cancel stopped; not failures.
+    stopped: u32,
+    failures: Vec<String>,
+}
+
+/// Attribute each unfinished transfer back to its counter. Uploads and
+/// downloads were counted when they were queued, so each one that did not
+/// complete is taken back. When the run was cancelled, a transfer that ended
+/// "cancelled" was stopped by that cancel and is counted as not run, not as a
+/// failure. Pure, so the rules are unit-tested.
+fn tally_unfinished_transfers(
+    started: &[(String, String, &'static str)],
+    ended: &[UnfinishedTransfer],
+    run_cancelled: bool,
+) -> UnfinishedTally {
+    let mut tally = UnfinishedTally::default();
+    for transfer in ended {
+        let (rel_path, dir) = started
+            .iter()
+            .find(|(id, _, _)| *id == transfer.id)
+            .map(|(_, p, d)| (p.clone(), *d))
+            .unwrap_or((String::from("?"), "unknown"));
+        match dir {
+            "upload" => tally.uploads_lost += 1,
+            "download" => tally.downloads_lost += 1,
+            _ => {}
+        }
+        if run_cancelled && transfer.status == "cancelled" {
+            tally.stopped += 1;
+        } else {
+            tally.failures.push(format!(
+                "{}: transfer failed ({})",
+                rel_path, transfer.message
+            ));
+        }
+    }
+    tally
+}
+
 /// How long to wait for this run's transfers before giving up and reporting
 /// whatever is still outstanding as a failure.
 const SYNC_TRANSFER_WAIT_TIMEOUT_SECS: u64 = 60 * 60; // an hour for a whole sync
+
+/// After a cancel, how long to wait for the cancelled transfers to reach a
+/// final state in the queue before treating them as stopped anyway.
+const SYNC_CANCEL_GRACE_SECS: u64 = 30;
 
 /// Wait for every transfer started by this run to reach a terminal state.
 ///
@@ -340,30 +450,63 @@ const SYNC_TRANSFER_WAIT_TIMEOUT_SECS: u64 = 60 * 60; // an hour for a whole syn
 /// completed/failed/cancelled. Event correlation by remote key is not used here
 /// because a background transfer on the same key would be indistinguishable.
 ///
-/// Returns `(id, remote_key)` for each transfer that failed, was cancelled, or
-/// never finished before the timeout.
-async fn await_transfers(app_handle: &AppHandleType, ids: Vec<String>) -> Vec<(String, String)> {
+/// Returns each transfer that failed, was cancelled, or never finished before
+/// the timeout.
+///
+/// When `cancel` is set while waiting, every outstanding transfer is cancelled
+/// through `cancel_transfer`, the same path as the transfer drawer's Cancel.
+async fn await_transfers(
+    app_handle: &AppHandleType,
+    state: tauri::State<'_, GaleonEngine>,
+    ids: Vec<String>,
+    cancel: &AtomicBool,
+) -> Vec<UnfinishedTransfer> {
     if ids.is_empty() {
         return Vec::new();
     }
     let mut outstanding: std::collections::HashSet<String> = ids.iter().cloned().collect();
-    let mut failed: Vec<(String, String)> = Vec::new();
+    let mut failed: Vec<UnfinishedTransfer> = Vec::new();
     let start = std::time::Instant::now();
+    let mut cancelled_at: Option<std::time::Instant> = None;
 
     while !outstanding.is_empty() {
+        if cancelled_at.is_none() && cancel.load(Ordering::SeqCst) {
+            for id in &outstanding {
+                // Not found means it already ended; the queue says how.
+                let _ = cancel_transfer(app_handle.clone(), state.clone(), id.clone()).await;
+            }
+            cancelled_at = Some(std::time::Instant::now());
+        }
+        if let Some(at) = cancelled_at {
+            if at.elapsed().as_secs() > SYNC_CANCEL_GRACE_SECS {
+                for id in outstanding {
+                    failed.push(UnfinishedTransfer {
+                        id,
+                        status: String::from("cancelled"),
+                        message: String::from("cancelled"),
+                    });
+                }
+                break;
+            }
+        }
         if start.elapsed().as_secs() > SYNC_TRANSFER_WAIT_TIMEOUT_SECS {
             for id in outstanding {
-                failed.push((id, String::from("timed out")));
+                failed.push(UnfinishedTransfer {
+                    id,
+                    status: String::from("timed out"),
+                    message: String::from("timed out"),
+                });
             }
             break;
         }
         let queue = match get_transfer_queue(app_handle.clone()).await {
             Ok(q) => q,
             Err(e) => {
-                failed.push((
-                    String::from("-"),
-                    format!("transfer queue unreadable: {}", e),
-                ));
+                failed.push(UnfinishedTransfer {
+                    id: String::from("-"),
+                    status: String::from("failed"),
+                    message: format!("transfer queue unreadable: {}", e),
+                });
                 break;
             }
         };
@@ -377,10 +520,11 @@ async fn await_transfers(app_handle: &AppHandleType, ids: Vec<String>) -> Vec<(S
                 }
                 "failed" | "cancelled" => {
                     outstanding.remove(&entry.id);
-                    failed.push((
-                        entry.id.clone(),
-                        entry.error.clone().unwrap_or_else(|| entry.status.clone()),
-                    ));
+                    failed.push(UnfinishedTransfer {
+                        id: entry.id.clone(),
+                        status: entry.status.clone(),
+                        message: entry.error.clone().unwrap_or_else(|| entry.status.clone()),
+                    });
                 }
                 _ => {}
             }
@@ -566,6 +710,8 @@ pub(crate) async fn run_sync_profile_internal(
         // would double-write the history.
         None,
         None,
+        // Not cancellable from the panel: no run id.
+        None,
     )
     .await?;
 
@@ -598,7 +744,7 @@ pub(crate) async fn run_sync_profile_internal(
 
 #[cfg(test)]
 mod tests {
-    use super::plan_coherent_direction;
+    use super::{plan_coherent_direction, tally_unfinished_transfers, UnfinishedTransfer};
     use crate::{SyncPlanEntry, DIR_LOCAL_TO_REMOTE, DIR_REMOTE_TO_LOCAL};
 
     fn entry(direction: &str) -> SyncPlanEntry {
@@ -635,5 +781,66 @@ mod tests {
         // the wrong side.
         let plan = vec![entry(DIR_LOCAL_TO_REMOTE), entry(DIR_REMOTE_TO_LOCAL)];
         assert_eq!(plan_coherent_direction(&plan), Some(None));
+    }
+
+    fn started() -> Vec<(String, String, &'static str)> {
+        vec![
+            ("t1".into(), "a.bin".into(), "upload"),
+            ("t2".into(), "b.bin".into(), "download"),
+        ]
+    }
+
+    fn ended(id: &str, status: &str, message: &str) -> UnfinishedTransfer {
+        UnfinishedTransfer {
+            id: id.into(),
+            status: status.into(),
+            message: message.into(),
+        }
+    }
+
+    #[test]
+    fn a_failed_transfer_is_taken_back_and_reported() {
+        let tally =
+            tally_unfinished_transfers(&started(), &[ended("t1", "failed", "disk full")], false);
+        assert_eq!(tally.uploads_lost, 1);
+        assert_eq!(tally.downloads_lost, 0);
+        assert_eq!(tally.stopped, 0);
+        assert_eq!(
+            tally.failures,
+            vec!["a.bin: transfer failed (disk full)".to_string()]
+        );
+    }
+
+    #[test]
+    fn transfers_the_run_cancelled_are_not_failures() {
+        let tally = tally_unfinished_transfers(
+            &started(),
+            &[
+                ended("t1", "cancelled", "Transfer cancelled"),
+                ended("t2", "failed", "timeout"),
+            ],
+            true,
+        );
+        assert_eq!(tally.uploads_lost, 1);
+        assert_eq!(tally.downloads_lost, 1);
+        assert_eq!(
+            tally.stopped, 1,
+            "the cancelled upload was stopped, not failed"
+        );
+        assert_eq!(
+            tally.failures,
+            vec!["b.bin: transfer failed (timeout)".to_string()]
+        );
+    }
+
+    #[test]
+    fn a_transfer_cancelled_outside_a_cancelled_run_is_still_a_failure() {
+        // Cancelling one transfer in the drawer does not cancel the sync; the
+        // run must not read as complete.
+        let tally =
+            tally_unfinished_transfers(&started(), &[ended("t2", "cancelled", "cancelled")], false);
+        assert_eq!(tally.stopped, 0);
+        assert_eq!(tally.downloads_lost, 1);
+        assert_eq!(tally.failures.len(), 1);
     }
 }

@@ -481,12 +481,15 @@ pub(crate) async fn finalize_transfer_job(
         Err(e) => {
             let _ = handle.emit(
                 "transfer-failed",
-                transfer_error_payload(
-                    remote_key.clone(),
-                    e.clone(),
-                    Some(local_path.clone()),
-                    direction,
-                ),
+                TransferErrorPayload {
+                    id: Some(tid.clone()),
+                    ..transfer_error_payload(
+                        remote_key.clone(),
+                        e.clone(),
+                        Some(local_path.clone()),
+                        direction,
+                    )
+                },
             );
             let status = if e == "Transfer cancelled" {
                 "cancelled".to_string()

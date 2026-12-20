@@ -117,3 +117,16 @@ describe('filterSyncRuns — the risky view', () => {
     expect(filterSyncRuns(runs, 'risky')).toEqual([]);
   });
 });
+
+// A cancel is the user's choice, not a failure: the row says cancelled.
+test('a cancelled run without failures is cancelled, not failed', () => {
+  const flags = summarizeRun(record({ succeeded: false, cancelled: true }));
+  expect(flags.cancelled).toBe(true);
+  expect(flags.failed).toBe(false);
+});
+
+test('a cancelled run that also had failures still reads as failed', () => {
+  const flags = summarizeRun(record({ succeeded: false, cancelled: true, failures: 1, errors: ['a.bin: timeout'] }));
+  expect(flags.cancelled).toBe(true);
+  expect(flags.failed).toBe(true);
+});
