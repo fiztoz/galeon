@@ -153,6 +153,8 @@ export interface SyncRunRecord {
    * records written before the budget existed).
    */
   deletesBlocked?: BlockedDeletes;
+  /** True when the user cancelled the run. Absent on older records. */
+  cancelled?: boolean;
 }
 
 /** Mirrors `sync_types::BlockedDeletes` (camelCase). */
@@ -177,4 +179,8 @@ export interface SyncRunOutcome {
   deletedPaths: string[];
   /** One human-readable message per failed item, e.g. "a.bin: transfer failed (disk full)". */
   failures: string[];
+  /** True when the user cancelled the run; what ran stays applied. */
+  cancelled: boolean;
+  /** Items the cancel stopped: never started, or transfers cancelled mid-flight. */
+  notRun: number;
 }

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowDownToLine,
   ArrowUpFromLine,
+  Ban,
   CheckCircle,
   ChevronDown,
   ChevronRight,
@@ -37,6 +38,7 @@ export interface RunViewFlags {
   unattended: boolean;
   deletesSkipped: boolean;
   failed: boolean;
+  cancelled: boolean;
   pathsCapped: boolean;
   errorsCapped: boolean;
 }
@@ -46,7 +48,9 @@ export function summarizeRun(run: SyncRunRecord): RunViewFlags {
     hasDeletions: run.deletes > 0,
     unattended: run.trigger === 'schedule',
     deletesSkipped: run.deletesBlocked != null,
-    failed: !run.succeeded,
+    // A cancelled run is not a success, but it is not a failure either.
+    failed: run.failures > 0 || (!run.succeeded && !run.cancelled),
+    cancelled: run.cancelled === true,
     pathsCapped: run.deletedPaths.length < run.deletes,
     errorsCapped: run.errors.length < run.failures,
   };
@@ -186,6 +190,11 @@ function RunRow({
             <span className="flex items-center space-x-1 text-xs px-1.5 py-0.5 rounded bg-status-success/10 text-status-success">
               <CheckCircle className="w-3 h-3" />
               <span>success</span>
+            </span>
+          ) : flags.cancelled && run.failures === 0 ? (
+            <span className="flex items-center space-x-1 text-xs px-1.5 py-0.5 rounded border border-zinc-700 bg-zinc-800 text-zinc-300">
+              <Ban className="w-3 h-3" aria-hidden="true" />
+              <span>cancelled</span>
             </span>
           ) : (
             <span className="flex items-center space-x-1 text-xs px-1.5 py-0.5 rounded font-medium bg-status-danger/15 text-status-danger">

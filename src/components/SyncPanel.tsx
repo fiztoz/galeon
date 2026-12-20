@@ -1,5 +1,5 @@
 import { Select } from './Select';
-import { useState, useEffect, useCallback, useId } from 'react';
+import { useState, useEffect, useCallback, useId, useRef } from 'react';
 import { ModalSurface } from './ModalSurface';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -120,6 +120,9 @@ export function SyncPanel({
   const [applyOutcome, setApplyOutcome] = useState<SyncRunOutcome | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [syncProgress, setSyncProgress] = useState<{ done: number; total: number } | null>(null);
+  // The id of the apply in flight, so Cancel can name it to `cancel_sync_run`.
+  const runIdRef = useRef<string | null>(null);
+  const [cancelRequested, setCancelRequested] = useState(false);
   const titleId = useId();
 
   // ── Save-profile state ──────────────────────────────────────────────────
@@ -267,6 +270,9 @@ export function SyncPanel({
     setApplyError(null);
     setApplyOutcome(null);
     setSyncProgress(null);
+    setCancelRequested(false);
+    const runId = crypto.randomUUID();
+    runIdRef.current = runId;
     try {
       // Attribute the run to the loaded profile only when the settings it
       // executed still match that profile; edits turn it ad-hoc.
@@ -290,13 +296,16 @@ export function SyncPanel({
         profileId: connectionProfileId ?? null,
         syncProfileId: attribution?.profileId ?? null,
         syncProfileName: attribution?.profileName ?? null,
+        runId,
       });
       // Refresh history now so this run's row appears without a reload.
       void refreshRuns();
       // The footer lists failures with a retry, or confirms what the run did;
       // the panel stays open so neither result vanishes unread.
       setApplyOutcome(outcome);
-      if (outcome.failures.length > 0) return;
+      // A cancelled or partly failed run leaves work undone: keep the plan so
+      // the footer can offer a recompute of what still differs.
+      if (outcome.cancelled || outcome.failures.length > 0) return;
       // The plan has been carried out; applying it again would replay it.
       setPlan([]);
       setPlanInputs(null);
@@ -304,9 +313,23 @@ export function SyncPanel({
     } catch (err) {
       setApplyError(String(err));
     } finally {
+      runIdRef.current = null;
       setApplyLoading(false);
+      setCancelRequested(false);
     }
   }, [plan, planStale, sessionId, deleteExtraneous, localPath, remotePrefix, connectionProfileId, selectedConnectionProfileId, direction, verifyChecksum, prefillProfile, confirmDeleteOpen, refreshRuns, onSyncComplete]);
+
+  const handleCancelApply = useCallback(async () => {
+    const runId = runIdRef.current;
+    if (!runId) return;
+    setCancelRequested(true);
+    try {
+      await invoke('cancel_sync_run', { runId });
+    } catch (err) {
+      setCancelRequested(false);
+      setApplyError(`Couldn't cancel the sync: ${String(err)}`);
+    }
+  }, []);
 
   const handleSaveProfile = async () => {
     if (!saveProfileName.trim()) return;
@@ -763,8 +786,10 @@ export function SyncPanel({
               <div className="px-6 py-4 border-t border-zinc-800 shrink-0 space-y-3">
                 <SyncApplyStatus
                   running={applyLoading}
+                  cancelling={cancelRequested}
                   progress={syncProgress}
                   outcome={applyOutcome}
+                  onCancel={() => void handleCancelApply()}
                   onRetry={() => void handleComputeDiff()}
                 />
                 {applyError && (
