@@ -55,11 +55,14 @@ fn store_path(app_handle: &AppHandleType) -> Result<std::path::PathBuf, String> 
 }
 
 fn read_store(app_handle: &AppHandleType) -> Result<SshTunnelProfilesStore, String> {
-    let path = store_path(app_handle)?;
+    read_store_at(&store_path(app_handle)?)
+}
+
+fn read_store_at(path: &std::path::Path) -> Result<SshTunnelProfilesStore, String> {
     if !path.exists() {
         return Ok(SshTunnelProfilesStore::default());
     }
-    let raw = std::fs::read_to_string(&path)
+    let raw = std::fs::read_to_string(path)
         .map_err(|e| format!("Failed to read SSH tunnel profiles: {e}"))?;
     serde_json::from_str(&raw).map_err(|e| format!("Failed to parse SSH tunnel profiles: {e}"))
 }
@@ -127,7 +130,23 @@ pub fn get_profile(
     app_handle: &AppHandleType,
     profile_id: &str,
 ) -> Result<SshTunnelProfile, String> {
-    read_store(app_handle)?
+    find_profile(read_store(app_handle)?, profile_id)
+}
+
+/// [`get_profile`] for a caller without a Tauri app handle (the MCP server),
+/// reading the store from Galeon's config directory.
+pub fn get_profile_in_dir(
+    config_dir: &std::path::Path,
+    profile_id: &str,
+) -> Result<SshTunnelProfile, String> {
+    find_profile(read_store_at(&config_dir.join(STORE_FILE))?, profile_id)
+}
+
+fn find_profile(
+    store: SshTunnelProfilesStore,
+    profile_id: &str,
+) -> Result<SshTunnelProfile, String> {
+    store
         .profiles
         .into_iter()
         .find(|profile| profile.id == profile_id)

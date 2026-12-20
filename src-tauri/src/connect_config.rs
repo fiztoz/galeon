@@ -64,6 +64,22 @@ pub(crate) async fn remove_s3_session_config(state: &GaleonEngine, session_id: &
 pub(crate) fn resolve_ssh_tunnel_profile(
     app_handle: &AppHandleType,
     state: &GaleonEngine,
+    profile: ConnectionProfile,
+    explicit_password: Option<String>,
+) -> Result<(ConnectionProfile, Option<String>), String> {
+    resolve_ssh_tunnel_profile_with(
+        |id| ssh_tunnel_profiles::get_profile(app_handle, id),
+        &state.credential_cache,
+        profile,
+        explicit_password,
+    )
+}
+
+/// [`resolve_ssh_tunnel_profile`] with the tunnel-profile lookup passed in, so
+/// the MCP server (which has no Tauri app handle) resolves tunnels the same way.
+pub(crate) fn resolve_ssh_tunnel_profile_with(
+    get_tunnel_profile: impl FnOnce(&str) -> Result<ssh_tunnel_profiles::SshTunnelProfile, String>,
+    cache: &credentials::CredentialCache,
     mut profile: ConnectionProfile,
     explicit_password: Option<String>,
 ) -> Result<(ConnectionProfile, Option<String>), String> {
@@ -76,11 +92,11 @@ pub(crate) fn resolve_ssh_tunnel_profile(
         return Ok((profile, explicit_password));
     };
 
-    let tunnel_profile = ssh_tunnel_profiles::get_profile(app_handle, profile_id)?;
+    let tunnel_profile = get_tunnel_profile(profile_id)?;
     let password = match explicit_password.filter(|value| !value.is_empty()) {
         Some(password) => Some(password),
         None => credentials::load_ssh_tunnel_password_cached(
-            &state.credential_cache,
+            cache,
             &ssh_tunnel_profiles::credential_id(profile_id),
             now_ms(),
         )?,

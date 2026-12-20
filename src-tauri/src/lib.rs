@@ -7,6 +7,8 @@
 //! - `sync_*`, `schedule` — the one-way sync domain
 //! - `s3_connect`, `credentials`, `profile_io`, `s3_metadata`, `ssh_*`,
 //!   `sftp_native`, `ftp_native`, `transfer_retry` — protocol + secret domains
+//! - `session_open` — profile → live session, shared by `connect_storage` and `mcp`
+//! - `mcp` — the read-only MCP server behind `galeon mcp`
 //!
 //! New behavior belongs in a domain module, not in a command body.
 
@@ -32,6 +34,7 @@ use uuid::Uuid;
 pub mod credentials;
 pub mod ftp_native;
 pub mod http_connect;
+pub mod mcp;
 pub mod menu_bar;
 pub mod profile_io;
 pub mod s3_connect;
@@ -50,8 +53,10 @@ pub mod connect_config;
 pub mod editing;
 pub mod engine;
 pub mod listing;
+pub mod object_read;
 pub mod prefix_size;
 pub mod schedule;
+pub mod session_open;
 pub mod store_io;
 pub mod sync_log;
 pub mod sync_plan;

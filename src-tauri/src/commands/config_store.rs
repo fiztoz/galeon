@@ -19,8 +19,12 @@ fn get_config_path(app_handle: &AppHandleType) -> Result<std::path::PathBuf, Str
 }
 
 pub(crate) fn read_config(app_handle: &AppHandleType) -> Result<GaleonConfig, String> {
-    let config_path = get_config_path(app_handle)?;
+    read_config_file(&get_config_path(app_handle)?)
+}
 
+/// Read `config.json` from an explicit path. The MCP server uses this: it runs
+/// without a Tauri app handle, so it finds the config directory itself.
+pub(crate) fn read_config_file(config_path: &std::path::Path) -> Result<GaleonConfig, String> {
     if !config_path.exists() {
         return Ok(GaleonConfig {
             profiles: Vec::new(),
@@ -28,7 +32,7 @@ pub(crate) fn read_config(app_handle: &AppHandleType) -> Result<GaleonConfig, St
         });
     }
 
-    let config_str = std::fs::read_to_string(&config_path)
+    let config_str = std::fs::read_to_string(config_path)
         .map_err(|e| format!("Failed to read config: {}", e))?;
 
     let config: GaleonConfig =

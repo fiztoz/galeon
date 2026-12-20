@@ -27,6 +27,9 @@ Product intent lives in [`docs/DIRECTION.md`](docs/DIRECTION.md). UI tokens and 
 | S3 connect, sanitize, SSL, OpenDAL operator | `src-tauri/src/s3_connect.rs` |
 | WebDAV / Azure / GCS connect (non-S3 OpenDAL services) | `src-tauri/src/http_connect.rs` |
 | Profile export/import | `src-tauri/src/profile_io.rs` |
+| Profile → live session (all protocols; shared by `connect_storage` and MCP) | `src-tauri/src/session_open.rs` |
+| Object size + head read (preview, MCP `read_file`) | `src-tauri/src/object_read.rs` |
+| Read-only MCP server (`galeon mcp`, stdio JSON-RPC, tools) | `src-tauri/src/mcp/` |
 | S3 metadata (AWS SDK) | `src-tauri/src/s3_metadata.rs` |
 | Credentials / keyring / cache | `src-tauri/src/credentials.rs` |
 | **Tauri command layer** (thin) | `src-tauri/src/commands/<feature>.rs` |
@@ -59,6 +62,8 @@ Product intent lives in [`docs/DIRECTION.md`](docs/DIRECTION.md). UI tokens and 
 | Theme CSS variables | `src/index.css` |
 
 **Do not re-introduce** S3 builder + sanitize + SSL wiring inlined into `connect_bucket` / `connect_storage` / `auto_reconnect`. Use `s3_connect::open_s3_operator` (or the smaller helpers in that module).
+
+**Do not** open sessions for a saved profile with a second protocol `match`: `connect_storage` and the MCP server both go through `session_open::open_storage_session`. The MCP server stays read-only until writes can ask for a confirmation in Galeon; never return a key, password or key path from an MCP tool.
 
 **Do not** grow `Connection.tsx` with export/import modals again — that lives in `ProfileImportExport.tsx`.
 
@@ -209,6 +214,7 @@ are native Rust sessions (`sftp_native` / `ftp_native`) and never touch these he
 | `docs/QUICK_START.md` | End-user first launch |
 | `docs/RELEASE_MACOS.md` | Signing / notarization / DMG |
 | `docs/SFTP_SETUP_GUIDE.md` | SFTP setup |
+| `docs/MCP.md` | MCP server setup for AI apps |
 | `docs/TEST_INFRA.md` | MinIO / tests |
 | `branding/BRANDING.md` | Logo & brand |
 
