@@ -2,6 +2,39 @@
 
 use super::*;
 
+/// Pick the profiles an export was asked for, in config order.
+///
+/// `None` means every profile. An empty list is an empty selection, not "all":
+/// falling back to everything would write profiles (and, when asked, their
+/// secrets) that nobody ticked. An id that no longer exists is an error, so an
+/// export never comes out smaller than what was chosen without saying so.
+pub(crate) fn select_export_profiles(
+    profiles: Vec<ConnectionProfile>,
+    profile_ids: Option<Vec<String>>,
+) -> Result<Vec<ConnectionProfile>, String> {
+    let selected = match profile_ids {
+        None => profiles,
+        Some(ids) => {
+            let mut wanted: HashSet<String> = ids.into_iter().collect();
+            let selected: Vec<ConnectionProfile> = profiles
+                .into_iter()
+                .filter(|p| wanted.remove(&p.id))
+                .collect();
+            if !wanted.is_empty() {
+                return Err(
+                    "A chosen profile no longer exists. Open Export again and choose from the current list."
+                        .to_string(),
+                );
+            }
+            selected
+        }
+    };
+    if selected.is_empty() {
+        return Err("No profiles to export.".to_string());
+    }
+    Ok(selected)
+}
+
 /// Build export profiles from config rows + optional keyring secrets.
 pub fn build_export_profiles(
     profiles: &[ConnectionProfile],

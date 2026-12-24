@@ -50,6 +50,19 @@ pub(crate) fn create_private_file(path: &Path) -> std::io::Result<std::fs::File>
         .open(path)
 }
 
+/// Create `path` with owner-only permissions (0600), failing with
+/// `AlreadyExists` instead of touching a file that is already there.
+pub(crate) fn create_new_private_file(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
+
 /// Write `contents` to `path`, creating/replacing it as an owner-only file.
 ///
 /// Drop-in replacement for `std::fs::write` on the state stores.

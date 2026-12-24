@@ -68,6 +68,229 @@ fn import_drops_machine_local_tunnel_profile_reference() {
     assert!(sanitized.ssh_tunnel_profile_id.is_none());
 }
 
+fn ids(profiles: &[ConnectionProfile]) -> Vec<&str> {
+    profiles.iter().map(|p| p.id.as_str()).collect()
+}
+
+fn three_profiles() -> Vec<ConnectionProfile> {
+    vec![
+        sample_s3("p1", "Prod"),
+        sample_sftp("p2", "Files"),
+        sample_s3("p3", "Lab"),
+    ]
+}
+
+#[test]
+fn export_selection_takes_only_the_chosen_profiles_in_config_order() {
+    let chosen = Some(vec!["p3".to_string(), "p1".to_string()]);
+
+    let selected = select_export_profiles(three_profiles(), chosen).unwrap();
+
+    assert_eq!(ids(&selected), ["p1", "p3"]);
+}
+
+#[test]
+fn export_without_a_selection_takes_every_profile() {
+    let selected = select_export_profiles(three_profiles(), None).unwrap();
+
+    assert_eq!(ids(&selected), ["p1", "p2", "p3"]);
+}
+
+#[test]
+fn export_of_an_empty_selection_is_refused_instead_of_exporting_everything() {
+    let err = select_export_profiles(three_profiles(), Some(Vec::new())).unwrap_err();
+
+    assert_eq!(err, "No profiles to export.");
+}
+
+#[test]
+fn export_of_a_missing_profile_is_refused_instead_of_shrinking_the_file() {
+    let chosen = Some(vec!["p1".to_string(), "gone".to_string()]);
+
+    assert!(select_export_profiles(three_profiles(), chosen)
+        .unwrap_err()
+        .contains("no longer exists"));
+}
+
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new() -> Self {
+        let dir = std::env::temp_dir().join(format!("galeon-export-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+
+    fn file_count(&self) -> usize {
+        std::fs::read_dir(&self.0).unwrap().count()
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+fn named(name: &str, json: &str) -> (String, String) {
+    (name.to_string(), json.to_string())
+}
+
+#[test]
+fn export_file_names_are_safe_on_every_os() {
+    assert_eq!(export_file_stem("Prod"), "galeon-profile-Prod");
+    assert_eq!(
+        export_file_stem("../../etc/passwd"),
+        "galeon-profile-..-..-etc-passwd"
+    );
+    assert_eq!(
+        export_file_stem("a<b>c:d\"e\\f|g?h*i\n"),
+        "galeon-profile-a-b-c-d-e-f-g-h-i"
+    );
+    assert_eq!(export_file_stem(" Lab. "), "galeon-profile-Lab");
+    assert_eq!(export_file_stem("..."), "galeon-profile-unnamed");
+    assert_eq!(export_file_stem("คลังข้อมูล"), "galeon-profile-คลังข้อมูล");
+}
+
+#[test]
+fn long_export_file_names_are_cut_on_a_character_boundary() {
+    let stem = export_file_stem(&"ก".repeat(300));
+
+    assert!(stem.len() < 200);
+    assert!(stem.ends_with('ก'));
+}
+
+#[test]
+fn separate_exports_get_distinct_names_and_never_replace_a_file() {
+    let dir = TempDir::new();
+    let taken = dir.0.join("galeon-profile-Prod.json");
+    std::fs::write(&taken, "keep me").unwrap();
+
+    let names = write_separate_exports(
+        &dir.0,
+        &[
+            named("Prod", "one"),
+            named("prod", "two"),
+            named("a/b", "three"),
+            named("a:b", "four"),
+        ],
+    )
+    .unwrap();
+
+    assert_eq!(
+        names,
+        [
+            "galeon-profile-Prod (2).json",
+            "galeon-profile-prod (3).json",
+            "galeon-profile-a-b.json",
+            "galeon-profile-a-b (2).json",
+        ]
+    );
+    assert_eq!(std::fs::read_to_string(&taken).unwrap(), "keep me");
+    for (name, body) in names.iter().zip(["one", "two", "three", "four"]) {
+        assert_eq!(std::fs::read_to_string(dir.0.join(name)).unwrap(), body);
+    }
+}
+
+#[test]
+fn a_failed_separate_export_leaves_no_files_behind() {
+    let dir = TempDir::new();
+    let written = write_separate_exports(&dir.0, &[named("A", "1"), named("B", "2")]).unwrap();
+    assert_eq!(dir.file_count(), 2);
+
+    let message = undo_separate_exports(&dir.0, written);
+
+    assert_eq!(message, "No files were kept.");
+    assert_eq!(dir.file_count(), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn separate_exports_are_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new();
+
+    let names = write_separate_exports(&dir.0, &[named("Prod", "secret")]).unwrap();
+
+    let mode = std::fs::metadata(dir.0.join(&names[0]))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
+#[test]
+fn separate_exports_hold_one_profile_each_and_import_together() {
+    let dir = TempDir::new();
+    let exports: Vec<(String, String)> = three_profiles()
+        .into_iter()
+        .map(|p| {
+            let name = p.name.clone();
+            let file = build_export_file(vec![p], true, String::new());
+            (name, serialize_export(&file).unwrap())
+        })
+        .collect();
+    let names = write_separate_exports(&dir.0, &exports).unwrap();
+
+    let mut merged = Vec::new();
+    for name in &names {
+        let raw = read_import_file_limited(&dir.0.join(name)).unwrap();
+        let file = parse_export_json(&raw).unwrap();
+        assert_eq!(file.profiles.len(), 1);
+        assert!(file.includes_secrets);
+        let (next, result, pending, _) =
+            merge_imported_profiles(merged, file.profiles, CollisionStrategy::Rename);
+        assert_eq!((result.imported, result.renamed, pending.len()), (1, 0, 1));
+        merged = next;
+    }
+
+    let imported: Vec<&str> = merged.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(imported, ["Prod", "Files", "Lab"]);
+}
+
+#[test]
+fn export_folder_must_exist() {
+    let dir = TempDir::new();
+    assert!(validate_export_dir(dir.0.to_str().unwrap()).is_ok());
+    assert!(validate_export_dir("  ").is_err());
+    assert!(validate_export_dir(dir.0.join("missing").to_str().unwrap()).is_err());
+}
+
+/// Two files imported in one action run as two merges, the second on top of the
+/// first. These pin what happens when both files use the same name.
+fn import_two_files(strategy: CollisionStrategy) -> (Vec<ConnectionProfile>, ImportResult) {
+    let mut second = sample_s3("b", "prod");
+    second.endpoint = Some("https://other.example.com".to_string());
+    let (after_first, _, _, _) =
+        merge_imported_profiles(Vec::new(), vec![sample_s3("a", "Prod")], strategy);
+    let (merged, result, _, _) = merge_imported_profiles(after_first, vec![second], strategy);
+    (merged, result)
+}
+
+#[test]
+fn same_name_in_two_files_is_renamed_kept_or_replaced_by_strategy() {
+    let (renamed, result) = import_two_files(CollisionStrategy::Rename);
+    assert_eq!(renamed.len(), 2);
+    assert_eq!(renamed[1].name, "prod (imported)");
+    assert_eq!(result.renamed, 1);
+
+    let (skipped, result) = import_two_files(CollisionStrategy::Skip);
+    assert_eq!(skipped.len(), 1);
+    assert_eq!(
+        skipped[0].endpoint.as_deref(),
+        Some("https://s3.example.com")
+    );
+    assert_eq!(result.skipped, 1);
+
+    let (overwritten, result) = import_two_files(CollisionStrategy::Overwrite);
+    assert_eq!(overwritten.len(), 1);
+    assert_eq!(
+        overwritten[0].endpoint.as_deref(),
+        Some("https://other.example.com")
+    );
+    assert_eq!(result.overwritten, 1);
+}
+
 #[test]
 fn export_strips_secrets_by_default() {
     let profiles = vec![sample_s3("p1", "Prod")];
