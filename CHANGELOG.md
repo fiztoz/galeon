@@ -10,7 +10,9 @@
   app starts and stops the server; the Galeon window does not need to be open.
   Setup: [docs/MCP.md](docs/MCP.md).
 - **Export the profiles you pick.** Export now shows a checklist, so one file
-  can hold any set of profiles instead of only one or all of them.
+  can hold any set of profiles instead of only one or all of them. One combined
+  file is the default; you can also save a separate file for each profile into a
+  folder. Files already in that folder are never replaced.
 - **Import several files at once.** Choose more than one export file in the
   picker. A file that can't be read is named with the reason and the others
   still import. The conflict choice (rename, skip, overwrite) also covers a name

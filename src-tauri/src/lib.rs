@@ -157,6 +157,7 @@ pub fn run() {
             delete_ssh_tunnel_profile,
             migrate_legacy_credentials_to_vault,
             profile_io::export_profiles,
+            profile_io::export_profiles_separately,
             profile_io::import_profiles,
             profile_io::preview_profile_import,
             auto_reconnect,

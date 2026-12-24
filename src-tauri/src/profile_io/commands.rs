@@ -123,18 +123,15 @@ mod tests {
     }
 }
 
-/// Export the chosen profiles (or all, when `profile_ids` is absent) to a JSON file path.
-#[tauri::command]
-pub async fn export_profiles(
-    app_handle: AppHandleType,
-    state: tauri::State<'_, GaleonEngine>,
-    path: String,
+/// Load the chosen profiles in the shape an export file holds: tunnel metadata
+/// embedded, and secrets attached only when asked for.
+fn load_profiles_for_export(
+    app_handle: &AppHandleType,
+    state: &GaleonEngine,
     profile_ids: Option<Vec<String>>,
     include_secrets: bool,
-) -> Result<(), String> {
-    let path = validate_export_path(&path)?;
-
-    let config = read_config(&app_handle)?;
+) -> Result<Vec<ConnectionProfile>, String> {
+    let config = read_config(app_handle)?;
     let mut selected = select_export_profiles(config.profiles, profile_ids)?;
 
     // Connection profiles only persist a local tunnel-profile reference. Embed
@@ -145,7 +142,7 @@ pub async fn export_profiles(
             continue;
         };
         let tunnel_profile =
-            crate::ssh_tunnel_profiles::get_profile(&app_handle, &tunnel_profile_id)
+            crate::ssh_tunnel_profiles::get_profile(app_handle, &tunnel_profile_id)
                 .map_err(|e| format!("Could not export profile {:?}: {e}", profile.name))?;
         profile.ssh_tunnel = Some(tunnel_profile.as_config());
         tunnel_profile_ids.insert(profile.id.clone(), tunnel_profile_id);
@@ -184,7 +181,20 @@ pub async fn export_profiles(
         }
     }
 
-    let profiles = build_export_profiles(&selected, &secrets, include_secrets);
+    Ok(build_export_profiles(&selected, &secrets, include_secrets))
+}
+
+/// Export the chosen profiles (or all, when `profile_ids` is absent) to one JSON file.
+#[tauri::command]
+pub async fn export_profiles(
+    app_handle: AppHandleType,
+    state: tauri::State<'_, GaleonEngine>,
+    path: String,
+    profile_ids: Option<Vec<String>>,
+    include_secrets: bool,
+) -> Result<(), String> {
+    let path = validate_export_path(&path)?;
+    let profiles = load_profiles_for_export(&app_handle, &state, profile_ids, include_secrets)?;
     let exported_at = chrono::Utc::now().to_rfc3339();
     let file = build_export_file(profiles, include_secrets, exported_at);
     let json = serialize_export(&file)?;
@@ -195,6 +205,30 @@ pub async fn export_profiles(
     crate::store_io::write_private(std::path::Path::new(&path), json)
         .map_err(|e| format!("Failed to write export file: {}", e))?;
     Ok(())
+}
+
+/// Export the chosen profiles into a folder, one JSON file each. Existing files
+/// are never replaced. Returns the names of the files that were written.
+#[tauri::command]
+pub async fn export_profiles_separately(
+    app_handle: AppHandleType,
+    state: tauri::State<'_, GaleonEngine>,
+    folder: String,
+    profile_ids: Option<Vec<String>>,
+    include_secrets: bool,
+) -> Result<Vec<String>, String> {
+    let folder = validate_export_dir(&folder)?;
+    let profiles = load_profiles_for_export(&app_handle, &state, profile_ids, include_secrets)?;
+    let exported_at = chrono::Utc::now().to_rfc3339();
+    let exports = profiles
+        .into_iter()
+        .map(|profile| {
+            let name = profile.name.clone();
+            let file = build_export_file(vec![profile], include_secrets, exported_at.clone());
+            Ok((name, serialize_export(&file)?))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    write_separate_exports(&folder, &exports)
 }
 
 /// Import profiles from a JSON file path and merge into config.

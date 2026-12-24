@@ -26,6 +26,8 @@ type IoState =
   | {
       kind: 'export';
       selectedIds: ReadonlySet<string>;
+      /** One combined file, or one file per profile in a chosen folder. */
+      layout: 'combined' | 'separate';
       includeSecrets: boolean;
       busy: boolean;
       error: string;
@@ -57,6 +59,36 @@ export interface ProfileImportExportProps {
 }
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
+
+/** Save one file with every chosen profile. Null when the user closes the picker. */
+const exportCombined = async (
+  profileIds: string[],
+  includeSecrets: boolean,
+): Promise<string[] | null> => {
+  const stamp = new Date().toISOString().slice(0, 10);
+  const path = await save({
+    defaultPath: `galeon-profile${profileIds.length === 1 ? '' : 's'}-${stamp}.json`,
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+    title: 'Export connection profiles',
+  });
+  if (!path) return null;
+  await invoke('export_profiles', { path, profileIds, includeSecrets });
+  return [path];
+};
+
+/** Save one file per profile into a folder. Null when the user closes the picker. */
+const exportSeparately = async (
+  profileIds: string[],
+  includeSecrets: boolean,
+): Promise<string[] | null> => {
+  const folder = await open({
+    directory: true,
+    multiple: false,
+    title: 'Choose a folder for the export files',
+  });
+  if (!folder) return null;
+  return invoke<string[]>('export_profiles_separately', { folder, profileIds, includeSecrets });
+};
 
 const MAX_NAMES_PER_FILE = 20;
 
@@ -150,6 +182,7 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
     setIo({
       kind: 'export',
       selectedIds: new Set(selectedProfileId ? [selectedProfileId] : profiles.map((p) => p.id)),
+      layout: 'combined',
       includeSecrets: false,
       busy: false,
       error: '',
@@ -187,35 +220,27 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
   const handleExportProfiles = async () => {
     if (io.kind !== 'export' || exportIds.length === 0) return;
 
-    const { includeSecrets } = io;
+    const { includeSecrets, layout } = io;
     setIo({ ...io, busy: true, error: '' });
     try {
-      const stamp = new Date().toISOString().slice(0, 10);
-      const defaultName =
-        exportIds.length === 1
-          ? `galeon-profile-${stamp}.json`
-          : `galeon-profiles-${stamp}.json`;
-      const path = await save({
-        defaultPath: defaultName,
-        filters: [{ name: 'JSON', extensions: ['json'] }],
-        title: 'Export connection profiles',
-      });
-      if (!path) {
+      const files =
+        layout === 'separate'
+          ? await exportSeparately(exportIds, includeSecrets)
+          : await exportCombined(exportIds, includeSecrets);
+      if (!files) {
         setIo((prev) => (prev.kind === 'export' ? { ...prev, busy: false } : prev));
         return;
       }
-
-      await invoke('export_profiles', {
-        path,
-        profileIds: exportIds,
-        includeSecrets,
-      });
       setIo({ kind: 'idle' });
+      const what =
+        layout === 'separate'
+          ? `${plural(exportIds.length, 'profile')} exported to ${plural(files.length, 'file')}`
+          : `${plural(exportIds.length, 'profile')} exported`;
       setBanner({
         message: includeSecrets
-          ? `${plural(exportIds.length, 'profile')} exported (includes secrets — handle the file carefully).`
-          : `${plural(exportIds.length, 'profile')} exported (metadata only; secrets not included).`,
-        details: [],
+          ? `${what} (includes secrets — handle ${files.length > 1 ? 'the files' : 'the file'} carefully).`
+          : `${what} (metadata only; secrets not included).`,
+        details: layout === 'separate' ? files : [],
         incomplete: false,
       });
     } catch (err: unknown) {
@@ -419,6 +444,39 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
                     ))}
                   </ul>
                 </div>
+              </fieldset>
+
+              <fieldset disabled={exportBusy}>
+                <legend className="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-2">
+                  Save as
+                </legend>
+                <div className="space-y-2">
+                  {(
+                    [
+                      ['combined', 'One file with all chosen profiles'],
+                      ['separate', 'A separate file for each profile'],
+                    ] as const
+                  ).map(([layout, label]) => (
+                    <label
+                      key={layout}
+                      className="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer"
+                    >
+                      <input
+                        type="radio"
+                        name="exportLayout"
+                        checked={io.layout === layout}
+                        onChange={() => setIo({ ...io, layout })}
+                        className="text-gale-teal bg-zinc-800 border-zinc-600 focus:ring-gale-teal"
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+                {io.layout === 'separate' && (
+                  <p className="mt-2 text-xs text-zinc-500">
+                    You choose a folder. Files already in it are never replaced.
+                  </p>
+                )}
               </fieldset>
 
               <label className="flex items-start gap-2 text-sm text-zinc-300 cursor-pointer pt-2">
