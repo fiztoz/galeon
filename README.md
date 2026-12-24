@@ -44,7 +44,7 @@ Rust + Tauri + React, built as a modern alternative to Cyberduck and Transmit.<b
 - ✏️ Open a remote file in your external editor and re-upload on save; preview images, text and PDFs inline
 - 🔄 One-way sync between a local folder and a remote prefix, on a schedule or on demand
 - 🔗 Presigned URL sharing (download and upload grants) with expiry control and history
-- 🔐 Connection profiles with secrets in the **OS keychain** — never in config files; export/import profiles with an explicit, hash-confirmed opt-in for secrets
+- 🔐 Connection profiles with secrets in the **OS keychain** — never in config files; export the profiles you pick and import several files at once, with an explicit, hash-confirmed opt-in for secrets
 - 🤖 Read-only **MCP server** (`galeon mcp`) so AI apps can list, search and read files through your saved connections, without ever seeing the keys — see [docs/MCP.md](docs/MCP.md)
 
 ## Platform support

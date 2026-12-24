@@ -68,6 +68,85 @@ fn import_drops_machine_local_tunnel_profile_reference() {
     assert!(sanitized.ssh_tunnel_profile_id.is_none());
 }
 
+fn ids(profiles: &[ConnectionProfile]) -> Vec<&str> {
+    profiles.iter().map(|p| p.id.as_str()).collect()
+}
+
+fn three_profiles() -> Vec<ConnectionProfile> {
+    vec![
+        sample_s3("p1", "Prod"),
+        sample_sftp("p2", "Files"),
+        sample_s3("p3", "Lab"),
+    ]
+}
+
+#[test]
+fn export_selection_takes_only_the_chosen_profiles_in_config_order() {
+    let chosen = Some(vec!["p3".to_string(), "p1".to_string()]);
+
+    let selected = select_export_profiles(three_profiles(), chosen).unwrap();
+
+    assert_eq!(ids(&selected), ["p1", "p3"]);
+}
+
+#[test]
+fn export_without_a_selection_takes_every_profile() {
+    let selected = select_export_profiles(three_profiles(), None).unwrap();
+
+    assert_eq!(ids(&selected), ["p1", "p2", "p3"]);
+}
+
+#[test]
+fn export_of_an_empty_selection_is_refused_instead_of_exporting_everything() {
+    let err = select_export_profiles(three_profiles(), Some(Vec::new())).unwrap_err();
+
+    assert_eq!(err, "No profiles to export.");
+}
+
+#[test]
+fn export_of_a_missing_profile_is_refused_instead_of_shrinking_the_file() {
+    let chosen = Some(vec!["p1".to_string(), "gone".to_string()]);
+
+    assert!(select_export_profiles(three_profiles(), chosen)
+        .unwrap_err()
+        .contains("no longer exists"));
+}
+
+/// Two files imported in one action run as two merges, the second on top of the
+/// first. These pin what happens when both files use the same name.
+fn import_two_files(strategy: CollisionStrategy) -> (Vec<ConnectionProfile>, ImportResult) {
+    let mut second = sample_s3("b", "prod");
+    second.endpoint = Some("https://other.example.com".to_string());
+    let (after_first, _, _, _) =
+        merge_imported_profiles(Vec::new(), vec![sample_s3("a", "Prod")], strategy);
+    let (merged, result, _, _) = merge_imported_profiles(after_first, vec![second], strategy);
+    (merged, result)
+}
+
+#[test]
+fn same_name_in_two_files_is_renamed_kept_or_replaced_by_strategy() {
+    let (renamed, result) = import_two_files(CollisionStrategy::Rename);
+    assert_eq!(renamed.len(), 2);
+    assert_eq!(renamed[1].name, "prod (imported)");
+    assert_eq!(result.renamed, 1);
+
+    let (skipped, result) = import_two_files(CollisionStrategy::Skip);
+    assert_eq!(skipped.len(), 1);
+    assert_eq!(
+        skipped[0].endpoint.as_deref(),
+        Some("https://s3.example.com")
+    );
+    assert_eq!(result.skipped, 1);
+
+    let (overwritten, result) = import_two_files(CollisionStrategy::Overwrite);
+    assert_eq!(overwritten.len(), 1);
+    assert_eq!(
+        overwritten[0].endpoint.as_deref(),
+        Some("https://other.example.com")
+    );
+    assert_eq!(result.overwritten, 1);
+}
+
 #[test]
 fn export_strips_secrets_by_default() {
     let profiles = vec![sample_s3("p1", "Prod")];

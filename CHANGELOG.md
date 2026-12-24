@@ -9,6 +9,14 @@
   are never sent to the AI app, and nothing can be written or deleted. The AI
   app starts and stops the server; the Galeon window does not need to be open.
   Setup: [docs/MCP.md](docs/MCP.md).
+- **Export the profiles you pick.** Export now shows a checklist, so one file
+  can hold any set of profiles instead of only one or all of them.
+- **Import several files at once.** Choose more than one export file in the
+  picker. A file that can't be read is named with the reason and the others
+  still import. The conflict choice (rename, skip, overwrite) also covers a name
+  that appears in more than one file. If any file holds secrets, one
+  confirmation lists the files and profiles first, and each file is still
+  checked against the hash from its own preview.
 
 ## [1.0.0-alpha.10] - 2026-12-12
 

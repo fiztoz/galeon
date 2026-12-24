@@ -15,7 +15,6 @@ pub async fn preview_profile_import(path: String) -> Result<ImportPreview, Strin
     Ok(build_import_preview(&export, hash))
 }
 
-/// Export selected (or all) profiles to a JSON file path.
 /// TOCTOU gate: bind the import to the exact bytes that were previewed.
 ///
 /// Extracted from `import_profiles` so the policy is testable on its own — it is
@@ -124,6 +123,7 @@ mod tests {
     }
 }
 
+/// Export the chosen profiles (or all, when `profile_ids` is absent) to a JSON file path.
 #[tauri::command]
 pub async fn export_profiles(
     app_handle: AppHandleType,
@@ -135,21 +135,7 @@ pub async fn export_profiles(
     let path = validate_export_path(&path)?;
 
     let config = read_config(&app_handle)?;
-    let mut selected: Vec<ConnectionProfile> = match profile_ids {
-        Some(ids) if !ids.is_empty() => {
-            let set: HashSet<String> = ids.into_iter().collect();
-            config
-                .profiles
-                .into_iter()
-                .filter(|p| set.contains(&p.id))
-                .collect()
-        }
-        _ => config.profiles,
-    };
-
-    if selected.is_empty() {
-        return Err("No profiles to export.".to_string());
-    }
+    let mut selected = select_export_profiles(config.profiles, profile_ids)?;
 
     // Connection profiles only persist a local tunnel-profile reference. Embed
     // its metadata in the portable export so importing on another machine works.
