@@ -7,7 +7,7 @@
 //! secrets to a different host. See AGENTS.md 3.6.
 //!
 //! Submodules: `types` (wire shapes), `export`, `parse`, `merge` (policy),
-//! `secrets` (keyring bridge), `commands` (the Tauri surface).
+//! `separate` (one file per profile), `secrets` (keyring bridge), `commands` (the Tauri surface).
 
 use crate::s3_connect::{clean_connection_field, clean_connection_opt, validate_bucket_name};
 use crate::{credentials, ConnectionProfile, GaleonEngine};
@@ -29,6 +29,7 @@ mod export;
 mod merge;
 mod parse;
 mod secrets;
+mod separate;
 mod types;
 pub use commands::*;
 pub use export::*;
@@ -37,6 +38,7 @@ pub use parse::*;
 // Every item here is pub(crate) — this module is the keyring bridge, not a
 // public API surface, so the re-export must not claim wider visibility.
 pub(crate) use secrets::*;
+pub(crate) use separate::*;
 pub use types::*;
 
 #[cfg(test)]

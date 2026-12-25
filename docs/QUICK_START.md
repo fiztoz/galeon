@@ -44,6 +44,15 @@ Existing users who already have saved profiles skip onboarding automatically on 
 
 Saved credentials are stored in the macOS secure password system — not in Galeon's config files. Galeon may ask for your Mac login password or Touch ID the first time it reads a secret in a session.
 
+### Move profiles between computers
+
+**Export** and **Import** are under the saved-profile list.
+
+- **Export:** tick the profiles you want, or **All profiles**, and save one JSON file. To get a file for each profile instead, choose **A separate file for each profile** and pick a folder; Galeon never replaces a file that is already there. Passwords and keys are left out unless you tick **Include secrets**, which writes them to the file as plain text.
+- **Import:** choose one or more export files. If a profile name is already in use, Galeon renames the imported one by default; you can choose to skip or overwrite instead. The same choice applies when two of the files use the same name, and files are imported in file-name order.
+
+If a file can't be read, Galeon names it and says why, and you can still import the others. If a file holds secrets, Galeon lists the files and profiles and asks before saving anything to the system keyring.
+
 ### Use an existing SSH config host
 
 For SFTP, click **Use a host from ~/.ssh/config** and choose a named `Host` entry. Galeon follows `Include` files and fills the resolved host, port, username, and identity-file path into the normal connection form. Review the fields, then connect or save them as a Galeon profile.

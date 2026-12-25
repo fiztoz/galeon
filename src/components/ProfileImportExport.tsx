@@ -5,24 +5,18 @@ import { invoke } from '@tauri-apps/api/core';
 import { save, open } from '@tauri-apps/plugin-dialog';
 import { ConnectionProfile } from '../types';
 import { AlertTriangle, Download, Upload } from 'lucide-react';
-
-interface ProfileImportResult {
-  imported: number;
-  skipped: number;
-  renamed: number;
-  overwritten: number;
-  totalInFile: number;
-  messages: string[];
-}
-
-interface ProfileImportPreview {
-  includesSecrets: boolean;
-  total: number;
-  profileNames: string[];
-  dangerSslBypassCount: number;
-  profilesWithSecrets: number;
-  contentHash: string;
-}
+import {
+  applyFiles,
+  describeFailures,
+  needsReview,
+  previewFiles,
+  summarizeImport,
+  type FailedFile,
+  type ImportSummary,
+  type ProfileImportPreview,
+  type ProfileImportResult,
+  type ReadyFile,
+} from '../profileImport';
 
 type CollisionStrategy = 'skip' | 'overwrite' | 'rename';
 
@@ -31,25 +25,30 @@ type IoState =
   | { kind: 'idle' }
   | {
       kind: 'export';
-      scope: 'all' | 'selected';
+      selectedIds: ReadonlySet<string>;
+      /** One combined file, or one file per profile in a chosen folder. */
+      layout: 'combined' | 'separate';
       includeSecrets: boolean;
       busy: boolean;
       error: string;
     }
   | {
       kind: 'import';
-      phase: 'options' | 'secrets';
+      phase: 'options';
       strategy: CollisionStrategy;
-      path?: string;
-      preview?: ProfileImportPreview;
+      busy: boolean;
+      error: string;
+    }
+  | {
+      /** Shown when a chosen file holds secrets or could not be read. */
+      kind: 'import';
+      phase: 'review';
+      strategy: CollisionStrategy;
+      ready: ReadyFile[];
+      unreadable: FailedFile[];
       busy: boolean;
       error: string;
     };
-
-interface StatusBanner {
-  message: string;
-  details: string[];
-}
 
 export interface ProfileImportExportProps {
   profiles: ConnectionProfile[];
@@ -59,16 +58,115 @@ export interface ProfileImportExportProps {
   onImportComplete?: () => void;
 }
 
-const formatImportMessage = (result: ProfileImportResult): string => {
-  const parts: string[] = [];
-  if (result.imported > 0) parts.push(`${result.imported} new`);
-  if (result.overwritten > 0) parts.push(`${result.overwritten} overwritten`);
-  if (result.renamed > 0) parts.push(`${result.renamed} renamed`);
-  if (result.skipped > 0) parts.push(`${result.skipped} skipped`);
-  if (parts.length === 0) {
-    return `No profiles applied (${result.totalInFile} in file).`;
-  }
-  return `Imported ${parts.join(', ')} (${result.totalInFile} in file).`;
+const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
+
+/** Save one file with every chosen profile. Null when the user closes the picker. */
+const exportCombined = async (
+  profileIds: string[],
+  includeSecrets: boolean,
+): Promise<string[] | null> => {
+  const stamp = new Date().toISOString().slice(0, 10);
+  const path = await save({
+    defaultPath: `galeon-profile${profileIds.length === 1 ? '' : 's'}-${stamp}.json`,
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+    title: 'Export connection profiles',
+  });
+  if (!path) return null;
+  await invoke('export_profiles', { path, profileIds, includeSecrets });
+  return [path];
+};
+
+/** Save one file per profile into a folder. Null when the user closes the picker. */
+const exportSeparately = async (
+  profileIds: string[],
+  includeSecrets: boolean,
+): Promise<string[] | null> => {
+  const folder = await open({
+    directory: true,
+    multiple: false,
+    title: 'Choose a folder for the export files',
+  });
+  if (!folder) return null;
+  return invoke<string[]>('export_profiles_separately', { folder, profileIds, includeSecrets });
+};
+
+const MAX_NAMES_PER_FILE = 20;
+
+/** What the chosen files hold, and which of them cannot be imported. */
+const ImportReview: React.FC<{ ready: ReadyFile[]; unreadable: FailedFile[] }> = ({
+  ready,
+  unreadable,
+}) => {
+  const sum = (pick: (preview: ProfileImportPreview) => number) =>
+    ready.reduce((total, file) => total + pick(file.preview), 0);
+  const total = sum((p) => p.total);
+  const withSecrets = sum((p) => p.profilesWithSecrets);
+  const sslBypassed = sum((p) => p.dangerSslBypassCount);
+  const hasSecrets = ready.some((file) => file.preview.includesSecrets);
+
+  return (
+    <div className="mb-4 space-y-3">
+      {(hasSecrets || sslBypassed > 0) && (
+        <div className="flex items-start gap-2 p-3 bg-status-warning/10 border border-status-warning/30 rounded-lg">
+          <AlertTriangle className="w-4 h-4 text-status-warning mt-0.5 flex-shrink-0" />
+          <div className="text-xs text-status-warning space-y-1">
+            {hasSecrets && (
+              <>
+                <p className="font-medium">
+                  {withSecrets} of {plural(total, 'profile')} include secrets
+                </p>
+                <p>Only import files from people and machines you trust.</p>
+              </>
+            )}
+            {sslBypassed > 0 && (
+              <p>
+                {plural(sslBypassed, 'profile')} had SSL verify disabled; bypass will be cleared on
+                import.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+      {unreadable.length > 0 && (
+        <div className="p-3 text-xs bg-status-danger/10 border border-status-danger/30 text-status-danger rounded-lg">
+          <p className="font-medium mb-1">{plural(unreadable.length, 'file')} can’t be imported</p>
+          <ul className="space-y-1 max-h-24 overflow-y-auto galeon-scrollbar">
+            {unreadable.map((file) => (
+              <li key={file.path} className="break-words" title={file.path}>
+                {file.name}: {file.error}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="max-h-48 overflow-y-auto galeon-scrollbar space-y-3">
+        {ready.map(({ path, name, preview }) => (
+          <section key={path} aria-label={name}>
+            <h4 className="flex items-baseline gap-2 text-xs font-semibold text-zinc-400 mb-1">
+              <span className="truncate" title={path}>
+                {name}
+              </span>
+              {preview.includesSecrets && (
+                <span className="shrink-0 font-normal text-status-warning">has secrets</span>
+              )}
+            </h4>
+            <ul className="text-sm text-zinc-300 space-y-0.5">
+              {preview.profileNames.slice(0, MAX_NAMES_PER_FILE).map((profileName, i) => (
+                <li key={`${i}-${profileName}`} className="truncate">
+                  • {profileName}
+                </li>
+              ))}
+              {preview.profileNames.length > MAX_NAMES_PER_FILE && (
+                <li className="text-zinc-500 text-xs">
+                  …and {preview.profileNames.length - MAX_NAMES_PER_FILE} more
+                </li>
+              )}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
 };
 
 export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
@@ -78,12 +176,13 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
   onImportComplete,
 }) => {
   const [io, setIo] = useState<IoState>({ kind: 'idle' });
-  const [banner, setBanner] = useState<StatusBanner | null>(null);
+  const [banner, setBanner] = useState<ImportSummary | null>(null);
 
   const openExportModal = () => {
     setIo({
       kind: 'export',
-      scope: selectedProfileId ? 'selected' : 'all',
+      selectedIds: new Set(selectedProfileId ? [selectedProfileId] : profiles.map((p) => p.id)),
+      layout: 'combined',
       includeSecrets: false,
       busy: false,
       error: '',
@@ -106,47 +205,43 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
     setIo({ kind: 'idle' });
   };
 
-  const handleExportProfiles = async () => {
+  // What is ticked, in sidebar order. Ids that left the list drop out here.
+  const exportIds =
+    io.kind === 'export' ? profiles.filter((p) => io.selectedIds.has(p.id)).map((p) => p.id) : [];
+  const allChosen = exportIds.length === profiles.length;
+
+  const toggleExportProfile = (id: string) => {
     if (io.kind !== 'export') return;
+    const selectedIds = new Set(io.selectedIds);
+    if (!selectedIds.delete(id)) selectedIds.add(id);
+    setIo({ ...io, selectedIds });
+  };
 
-    if (profiles.length === 0) {
-      setIo({ ...io, error: 'No profiles to export.' });
-      return;
-    }
-    if (io.scope === 'selected' && !selectedProfileId) {
-      setIo({ ...io, error: 'Select a profile to export, or choose All profiles.' });
-      return;
-    }
+  const handleExportProfiles = async () => {
+    if (io.kind !== 'export' || exportIds.length === 0) return;
 
-    const { scope, includeSecrets } = io;
+    const { includeSecrets, layout } = io;
     setIo({ ...io, busy: true, error: '' });
     try {
-      const stamp = new Date().toISOString().slice(0, 10);
-      const defaultName =
-        scope === 'selected' && selectedProfileId
-          ? `galeon-profile-${stamp}.json`
-          : `galeon-profiles-${stamp}.json`;
-      const path = await save({
-        defaultPath: defaultName,
-        filters: [{ name: 'JSON', extensions: ['json'] }],
-        title: 'Export connection profiles',
-      });
-      if (!path) {
+      const files =
+        layout === 'separate'
+          ? await exportSeparately(exportIds, includeSecrets)
+          : await exportCombined(exportIds, includeSecrets);
+      if (!files) {
         setIo((prev) => (prev.kind === 'export' ? { ...prev, busy: false } : prev));
         return;
       }
-
-      await invoke('export_profiles', {
-        path,
-        profileIds: scope === 'selected' && selectedProfileId ? [selectedProfileId] : null,
-        includeSecrets,
-      });
       setIo({ kind: 'idle' });
+      const what =
+        layout === 'separate'
+          ? `${plural(exportIds.length, 'profile')} exported to ${plural(files.length, 'file')}`
+          : `${plural(exportIds.length, 'profile')} exported`;
       setBanner({
         message: includeSecrets
-          ? 'Profiles exported (includes secrets — handle the file carefully).'
-          : 'Profiles exported (metadata only; secrets not included).',
-        details: [],
+          ? `${what} (includes secrets — handle ${files.length > 1 ? 'the files' : 'the file'} carefully).`
+          : `${what} (metadata only; secrets not included).`,
+        details: layout === 'separate' ? files : [],
+        incomplete: false,
       });
     } catch (err: unknown) {
       setIo((prev) =>
@@ -155,87 +250,77 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
     }
   };
 
-  const applyImportResult = async (result: ProfileImportResult) => {
-    if (onReloadProfiles) {
-      await onReloadProfiles();
-    }
+  /**
+   * `secretsConfirmed` is true only from the review step, after the user has seen
+   * which files hold secrets. Each file carries the hash from its own preview.
+   */
+  const runImport = async (
+    ready: ReadyFile[],
+    unreadable: FailedFile[],
+    strategy: CollisionStrategy,
+    secretsConfirmed: boolean,
+  ) => {
+    const { applied, failed } = await applyFiles(ready, (file) =>
+      invoke<ProfileImportResult>('import_profiles', {
+        path: file.path,
+        collisionStrategy: strategy,
+        confirmSecrets: secretsConfirmed && file.preview.includesSecrets,
+        expectedContentHash: file.preview.contentHash,
+      }),
+    );
+    // Even a failed file may have changed the config in rare partial-failure
+    // paths, so always reload the list and drop the stale form.
+    await onReloadProfiles?.();
     onImportComplete?.();
 
-    setBanner({
-      message: formatImportMessage(result),
-      details: (result.messages || []).slice(0, 8),
-    });
-    setIo({ kind: 'idle' });
-  };
-
-  const runImport = async (
-    path: string,
-    strategy: CollisionStrategy,
-    confirmSecrets: boolean,
-    contentHash?: string | null,
-  ) => {
-    try {
-      const result = await invoke<ProfileImportResult>('import_profiles', {
-        path,
-        collisionStrategy: strategy,
-        confirmSecrets,
-        expectedContentHash: contentHash ?? null,
-      });
-      await applyImportResult(result);
-    } catch (err: unknown) {
-      // Config may still have been mutated in rare partial-failure paths; reload list.
-      if (onReloadProfiles) {
-        try {
-          await onReloadProfiles();
-        } catch {
-          /* ignore reload errors */
-        }
-      }
-      onImportComplete?.();
-      throw err;
+    if (applied.length === 0) {
+      throw describeFailures(failed, ready.length + unreadable.length).join('\n');
     }
+    setBanner(summarizeImport(applied, [...unreadable, ...failed]));
+    setIo({ kind: 'idle' });
   };
 
   const handleImportProfiles = async () => {
     if (io.kind !== 'import') return;
 
-    const { strategy, path: pendingPath, preview } = io;
+    const { strategy } = io;
     setIo({ ...io, busy: true, error: '' });
     try {
-      // If user already confirmed secrets for a pending file, finish that import.
-      if (pendingPath && preview && io.phase === 'secrets') {
-        await runImport(pendingPath, strategy, true, preview.contentHash);
+      if (io.phase === 'review') {
+        await runImport(io.ready, io.unreadable, strategy, true);
         return;
       }
 
-      const selected = await open({
-        multiple: false,
+      const paths = await open({
+        multiple: true,
         filters: [{ name: 'JSON', extensions: ['json'] }],
         title: 'Import connection profiles',
       });
-      if (!selected || Array.isArray(selected)) {
+      if (!paths || paths.length === 0) {
         setIo((prev) => (prev.kind === 'import' ? { ...prev, busy: false } : prev));
         return;
       }
 
-      const nextPreview = await invoke<ProfileImportPreview>('preview_profile_import', {
-        path: selected,
-      });
-
-      if (nextPreview.includesSecrets) {
+      const { ready, failed: unreadable } = await previewFiles(paths, (path) =>
+        invoke<ProfileImportPreview>('preview_profile_import', { path }),
+      );
+      if (ready.length === 0) {
+        throw describeFailures(unreadable, paths.length).join('\n');
+      }
+      if (needsReview(ready, unreadable)) {
         setIo({
           kind: 'import',
-          phase: 'secrets',
+          phase: 'review',
           strategy,
-          path: selected,
-          preview: nextPreview,
+          ready,
+          unreadable,
           busy: false,
           error: '',
         });
         return;
       }
 
-      await runImport(selected, strategy, false, nextPreview.contentHash);
+      await runImport(ready, [], strategy, false);
     } catch (err: unknown) {
       setIo((prev) =>
         prev.kind === 'import' ? { ...prev, busy: false, error: String(err) } : prev
@@ -245,7 +330,13 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
 
   const exportBusy = io.kind === 'export' && io.busy;
   const importBusy = io.kind === 'import' && io.busy;
-  const secretsPhase = io.kind === 'import' && io.phase === 'secrets';
+  const review = io.kind === 'import' && io.phase === 'review' ? io : null;
+  const hasSecrets = review?.ready.some((file) => file.preview.includesSecrets) ?? false;
+  const importTitle = hasSecrets
+    ? 'Confirm secret import'
+    : review
+      ? 'Review import'
+      : 'Import profiles';
 
   return (
     <>
@@ -265,7 +356,7 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
             type="button"
             onClick={openImportModal}
             className="flex-1 flex items-center justify-center gap-1.5 px-2 py-2 text-xs font-medium rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition-colors"
-            title="Import profiles from JSON"
+            title="Import profiles from one or more JSON files"
           >
             <Upload className="w-3.5 h-3.5" />
             Import
@@ -273,7 +364,13 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
         </div>
         {banner && (
           <div className="space-y-1">
-            <p className="text-[11px] text-status-success leading-snug">{banner.message}</p>
+            <p
+              className={`text-[11px] leading-snug ${
+                banner.incomplete ? 'text-status-warning' : 'text-status-success'
+              }`}
+            >
+              {banner.message}
+            </p>
             {banner.details.length > 0 && (
               <ul className="text-[10px] text-zinc-500 space-y-0.5 max-h-20 overflow-y-auto">
                 {banner.details.map((msg, i) => (
@@ -303,39 +400,84 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
             )}
 
             <div className="space-y-3 mb-4">
-              <label className="block text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-                Scope
-              </label>
-              <div className="space-y-2">
-                <label className="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="exportScope"
-                    checked={io.scope === 'all'}
-                    onChange={() => setIo({ ...io, scope: 'all' })}
-                    className="text-gale-teal bg-zinc-800 border-zinc-600 focus:ring-gale-teal"
-                  />
-                  All profiles ({profiles.length})
-                </label>
-                <label
-                  className={`flex items-center gap-2 text-sm cursor-pointer ${
-                    selectedProfileId ? 'text-zinc-300' : 'text-zinc-600'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="exportScope"
-                    checked={io.scope === 'selected'}
-                    onChange={() => setIo({ ...io, scope: 'selected' })}
-                    disabled={!selectedProfileId}
-                    className="text-gale-teal bg-zinc-800 border-zinc-600 focus:ring-gale-teal"
-                  />
-                  Selected only
-                  {selectedProfileId
-                    ? ` (${profiles.find((p) => p.id === selectedProfileId)?.name ?? 'profile'})`
-                    : ' (select a profile first)'}
-                </label>
-              </div>
+              <fieldset disabled={exportBusy}>
+                <legend className="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-2">
+                  Profiles
+                </legend>
+                <div className="border border-zinc-800 rounded-lg">
+                  <label className="flex items-center gap-2 px-3 py-2 text-sm text-zinc-300 cursor-pointer border-b border-zinc-800">
+                    <input
+                      type="checkbox"
+                      checked={allChosen}
+                      ref={(el) => {
+                        if (el) el.indeterminate = exportIds.length > 0 && !allChosen;
+                      }}
+                      onChange={() =>
+                        setIo({
+                          ...io,
+                          selectedIds: new Set(allChosen ? [] : profiles.map((p) => p.id)),
+                        })
+                      }
+                    />
+                    <span className="flex-1">All profiles</span>
+                    <span className="text-xs text-zinc-500 metric-text">
+                      {exportIds.length} of {profiles.length} selected
+                    </span>
+                  </label>
+                  <ul className="max-h-56 overflow-y-auto galeon-scrollbar py-1">
+                    {profiles.map((profile) => (
+                      <li key={profile.id}>
+                        <label className="flex items-center gap-2 px-3 py-1.5 text-sm text-zinc-300 cursor-pointer hover:bg-zinc-800/60">
+                          <input
+                            type="checkbox"
+                            checked={io.selectedIds.has(profile.id)}
+                            onChange={() => toggleExportProfile(profile.id)}
+                          />
+                          <span className="truncate" title={profile.name}>
+                            {profile.name}
+                          </span>
+                          <span className="ml-auto max-w-[45%] truncate text-xs text-zinc-500">
+                            {profile.bucket || profile.host || profile.endpoint}
+                          </span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </fieldset>
+
+              <fieldset disabled={exportBusy}>
+                <legend className="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-2">
+                  Save as
+                </legend>
+                <div className="space-y-2">
+                  {(
+                    [
+                      ['combined', 'One file with all chosen profiles'],
+                      ['separate', 'A separate file for each profile'],
+                    ] as const
+                  ).map(([layout, label]) => (
+                    <label
+                      key={layout}
+                      className="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer"
+                    >
+                      <input
+                        type="radio"
+                        name="exportLayout"
+                        checked={io.layout === layout}
+                        onChange={() => setIo({ ...io, layout })}
+                        className="text-gale-teal bg-zinc-800 border-zinc-600 focus:ring-gale-teal"
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+                {io.layout === 'separate' && (
+                  <p className="mt-2 text-xs text-zinc-500">
+                    You choose a folder. Files already in it are never replaced.
+                  </p>
+                )}
+              </fieldset>
 
               <label className="flex items-start gap-2 text-sm text-zinc-300 cursor-pointer pt-2">
                 <input
@@ -366,10 +508,10 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
               <button
                 type="button"
                 onClick={handleExportProfiles}
-                disabled={exportBusy || profiles.length === 0}
+                disabled={exportBusy || exportIds.length === 0}
                 className="px-4 py-2 bg-gale-teal text-on-accent hover:bg-deep-current hover:text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {exportBusy ? 'Exporting…' : 'Choose file…'}
+                {exportBusy ? 'Exporting…' : `Export ${plural(exportIds.length, 'profile')}…`}
               </button>
             </div>
           </div>
@@ -378,62 +520,25 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
 
       {/* Import Profiles Modal */}
       {io.kind === 'import' && (
-        <ModalSurface label={secretsPhase ? 'Confirm secret import' : 'Import profiles'} onClose={closeModal} className="bg-zinc-900 border border-zinc-800 galeon-modal-panel rounded-xl p-6 w-[26rem] max-w-[95vw] shadow-2xl">
+        <ModalSurface label={importTitle} onClose={closeModal} className="bg-zinc-900 border border-zinc-800 galeon-modal-panel rounded-xl p-6 w-[26rem] max-w-[95vw] shadow-2xl">
           <div>
-            <h3 className="text-lg font-semibold mb-1">
-              {secretsPhase ? 'Confirm secret import' : 'Import profiles'}
-            </h3>
+            <h3 className="text-lg font-semibold mb-1">{importTitle}</h3>
             <p className="text-xs text-zinc-500 mb-4">
-              {secretsPhase
-                ? 'This file contains credentials. Confirm to store them in the system keyring.'
-                : 'Load a Galeon profile export JSON. Secrets (if present) require a second confirmation.'}
+              {hasSecrets
+                ? 'Credentials found. Confirm to store them in the system keyring.'
+                : review
+                  ? 'Some files can’t be imported. You can still import the rest.'
+                  : 'Load one or more Galeon profile export JSON files. Secrets (if present) require a second confirmation.'}
             </p>
 
             {io.error && (
-              <div className="p-3 mb-4 text-sm bg-status-danger/10 border border-status-danger/30 text-status-danger rounded-lg">
+              <div className="p-3 mb-4 text-sm bg-status-danger/10 border border-status-danger/30 text-status-danger rounded-lg whitespace-pre-line break-words">
                 {io.error}
               </div>
             )}
 
-            {secretsPhase && io.preview ? (
-              <div className="mb-4 space-y-3">
-                <div className="p-3 bg-status-warning/10 border border-status-warning/30 rounded-lg">
-                  <div className="flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-status-warning mt-0.5 flex-shrink-0" />
-                    <div className="text-xs text-status-warning space-y-1">
-                      <p className="font-medium text-status-warning">
-                        {io.preview.profilesWithSecrets} of {io.preview.total} profile
-                        {io.preview.total === 1 ? '' : 's'} include secrets
-                      </p>
-                      <p>Only import files from people and machines you trust.</p>
-                      {io.preview.dangerSslBypassCount > 0 && (
-                        <p>
-                          {io.preview.dangerSslBypassCount} profile
-                          {io.preview.dangerSslBypassCount === 1 ? '' : 's'} had SSL verify
-                          disabled; bypass will be cleared on import.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-1">
-                    Profiles
-                  </p>
-                  <ul className="text-sm text-zinc-300 max-h-32 overflow-y-auto space-y-0.5">
-                    {io.preview.profileNames.slice(0, 20).map((name, i) => (
-                      <li key={`${i}-${name}`} className="truncate">
-                        • {name}
-                      </li>
-                    ))}
-                    {io.preview.profileNames.length > 20 && (
-                      <li className="text-zinc-500 text-xs">
-                        …and {io.preview.profileNames.length - 20} more
-                      </li>
-                    )}
-                  </ul>
-                </div>
-              </div>
+            {review ? (
+              <ImportReview ready={review.ready} unreadable={review.unreadable} />
             ) : (
               <div className="mb-4 space-y-3">
                 <div>
@@ -451,6 +556,10 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
                     <option value="skip">Skip existing names</option>
                     <option value="overwrite">Overwrite existing</option>
                   </Select>
+                  <p className="mt-2 text-xs text-zinc-500">
+                    With several files, this also covers a name that appears in more than one.
+                    Files are imported in file-name order.
+                  </p>
                 </div>
                 {io.strategy === 'overwrite' && (
                   <div className="p-3 bg-status-warning/10 border border-status-warning/30 rounded-lg text-xs text-status-warning">
@@ -472,7 +581,7 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
               >
                 Cancel
               </button>
-              {secretsPhase ? (
+              {review ? (
                 <>
                   <button
                     type="button"
@@ -496,7 +605,11 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
                     disabled={importBusy}
                     className="px-4 py-2 bg-gale-teal text-on-accent hover:bg-deep-current hover:text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {importBusy ? 'Importing…' : 'Import with secrets'}
+                    {importBusy
+                      ? 'Importing…'
+                      : hasSecrets
+                        ? 'Import with secrets'
+                        : `Import ${plural(review.ready.length, 'file')}`}
                   </button>
                 </>
               ) : (
@@ -506,7 +619,7 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
                   disabled={importBusy}
                   className="px-4 py-2 bg-gale-teal text-on-accent hover:bg-deep-current hover:text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {importBusy ? 'Importing…' : 'Choose file…'}
+                  {importBusy ? 'Importing…' : 'Choose files…'}
                 </button>
               )}
             </div>
