@@ -90,7 +90,7 @@ export class ErrorBoundary extends React.Component<
 
           <details className="mt-4 text-xs text-zinc-500">
             <summary className="cursor-pointer select-none">Error details</summary>
-            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-zinc-900 p-2 text-[11px] text-zinc-400">
+            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-zinc-900 p-2 text-xs text-zinc-400">
               {error.name}: {error.message}
               {info}
             </pre>

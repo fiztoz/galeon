@@ -195,7 +195,7 @@ export const ProfileSidebar: React.FC<ProfileSidebarProps> = ({
       </div>
 
       <div className="p-3 border-t border-zinc-800 space-y-3">
-        {profiles.length > 0 && <p className="text-[11px] text-zinc-500 leading-relaxed">Select to edit · double-click or press Enter again to connect</p>}
+        {profiles.length > 0 && <p className="text-xs text-zinc-500 leading-relaxed">Select to edit · double-click or press Enter again to connect</p>}
         <ProfileImportExport
           profiles={profiles}
           selectedProfileId={selectedProfileId}
@@ -203,7 +203,7 @@ export const ProfileSidebar: React.FC<ProfileSidebarProps> = ({
           onImportComplete={onImportComplete}
         />
         {appVersion && (
-          <div className="text-[11px] text-zinc-500 metric-text pt-1">
+          <div className="text-xs text-zinc-500 metric-text pt-1">
             Galeon v{appVersion}
           </div>
         )}

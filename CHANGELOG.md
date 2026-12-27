@@ -1,5 +1,20 @@
 ## [Unreleased]
 
+### Fixed
+
+- **Remaining styling drift from DESIGN.md (#102).** The S3 "Virtual host
+  style" switch had a white knob on a pale track in the light theme (1.48:1);
+  its off track now uses a mid gray there (about 4.8:1), and the knob outline
+  is stronger so it reads on the teal on state too. Sync diff rows alternate
+  with a theme-aware tint (white at 8% in dark, black at 7% in light) instead
+  of two near-identical zinc alpha steps, and skipped rows stripe the same
+  way. The Sync diff summary no longer colours upload teal and download
+  emerald, so direction is neutral everywhere. The 35 `text-[10px]` and
+  `text-[11px]` uses, plus six 11px rules in `index.css`, move up to 12px
+  (`text-xs`), and the small labels in the command palette, sync diff rows,
+  paused and cancelled transfer badges, and the shortcuts dialog use the
+  muted zinc-400 caption colour.
+
 ### Added
 
 - **Read-only MCP server.** `galeon mcp` lets an AI app such as Claude

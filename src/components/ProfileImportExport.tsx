@@ -365,14 +365,14 @@ export const ProfileImportExport: React.FC<ProfileImportExportProps> = ({
         {banner && (
           <div className="space-y-1">
             <p
-              className={`text-[11px] leading-snug ${
+              className={`text-xs leading-snug ${
                 banner.incomplete ? 'text-status-warning' : 'text-status-success'
               }`}
             >
               {banner.message}
             </p>
             {banner.details.length > 0 && (
-              <ul className="text-[10px] text-zinc-500 space-y-0.5 max-h-20 overflow-y-auto">
+              <ul className="text-xs text-zinc-500 space-y-0.5 max-h-20 overflow-y-auto">
                 {banner.details.map((msg, i) => (
                   <li key={`${i}-${msg.slice(0, 24)}`} className="truncate" title={msg}>
                     {msg}

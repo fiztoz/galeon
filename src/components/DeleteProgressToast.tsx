@@ -89,12 +89,12 @@ export const DeleteProgressToast: React.FC<DeleteProgressToastProps> = ({
               style={{ width: `${complete ? 100 : pct}%` }}
             />
           </div>
-          <p className="text-[11px] text-zinc-500 mt-1.5">
+          <p className="text-xs text-zinc-500 mt-1.5">
             {done} / {total}
             {!complete && ` (${pct}%)`}
           </p>
           {complete && failures.length > 0 && (
-            <ul className="mt-2 max-h-24 overflow-y-auto text-[11px] text-status-danger space-y-0.5">
+            <ul className="mt-2 max-h-24 overflow-y-auto text-xs text-status-danger space-y-0.5">
               {failures.slice(0, 5).map((f) => (
                 <li key={f} className="truncate" title={f}>{f}</li>
               ))}
@@ -104,7 +104,7 @@ export const DeleteProgressToast: React.FC<DeleteProgressToastProps> = ({
             </ul>
           )}
           {complete && error && (
-            <p className="mt-2 text-[11px] text-status-danger truncate" title={error}>{error}</p>
+            <p className="mt-2 text-xs text-status-danger truncate" title={error}>{error}</p>
           )}
         </div>
       </div>

@@ -72,7 +72,7 @@ export const SshConfigImport = ({ onSelect, mode = 'sftp' }: SshConfigImportProp
           <p className="text-xs font-medium text-zinc-200">
             {tunnelImport ? 'Importable OpenSSH hosts' : 'OpenSSH hosts'}
           </p>
-          <p className="text-[11px] text-zinc-500">
+          <p className="text-xs text-zinc-500">
             {tunnelImport
               ? 'Only entries with HostName, User, and IdentityFile are shown.'
               : 'Choose a named Host entry to fill this form.'}

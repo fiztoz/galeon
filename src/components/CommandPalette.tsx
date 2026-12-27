@@ -70,7 +70,7 @@ function matchesQuery(query: string, ...fields: (string | undefined)[]): boolean
 
 function SectionLabel({ label }: { label: string }) {
   return (
-    <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500 select-none">
+    <div className="px-3 py-1.5 text-xs font-semibold uppercase tracking-widest text-zinc-400 select-none">
       {label}
     </div>
   );
@@ -238,7 +238,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             autoComplete="off"
             spellCheck={false}
           />
-          <div className="flex items-center gap-1 text-[10px] text-zinc-500 bg-zinc-800/50 px-1.5 py-0.5 rounded border border-zinc-700 shrink-0">
+          <div className="flex items-center gap-1 text-xs text-zinc-400 bg-zinc-800/50 px-1.5 py-0.5 rounded border border-zinc-700 shrink-0">
             <Command className="w-3.5 h-3.5" />
             <span>K</span>
           </div>
@@ -321,7 +321,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                         </div>
                         <div className="flex items-center gap-2">
                           {profileItem.profile.protocol && (
-                            <span className="text-[10px] uppercase tracking-wide text-zinc-500 bg-zinc-800 px-1.5 py-0.5 rounded font-mono">
+                            <span className="text-xs uppercase tracking-wide text-zinc-400 bg-zinc-800 px-1.5 py-0.5 rounded font-mono">
                               {profileItem.profile.protocol}
                             </span>
                           )}
@@ -374,15 +374,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         </div>
 
         {/* Footer hint */}
-        <div className="border-t border-zinc-800 px-4 py-2 flex items-center gap-4 text-[10px] text-zinc-500">
+        <div className="border-t border-zinc-800 px-4 py-2 flex items-center gap-4 text-xs text-zinc-400">
           <span className="flex items-center gap-1">
-            <kbd className="bg-zinc-800 px-1 rounded text-zinc-500">↑↓</kbd> navigate
+            <kbd className="bg-zinc-800 px-1 rounded text-zinc-300">↑↓</kbd> navigate
           </span>
           <span className="flex items-center gap-1">
-            <kbd className="bg-zinc-800 px-1 rounded text-zinc-500">↵</kbd> select
+            <kbd className="bg-zinc-800 px-1 rounded text-zinc-300">↵</kbd> select
           </span>
           <span className="flex items-center gap-1">
-            <kbd className="bg-zinc-800 px-1 rounded text-zinc-500">Esc</kbd> close
+            <kbd className="bg-zinc-800 px-1 rounded text-zinc-300">Esc</kbd> close
           </span>
         </div>
       </div>

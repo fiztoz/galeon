@@ -235,7 +235,7 @@ export const SshTunnelProfiles: React.FC<SshTunnelProfilesProps> = ({
             </span>
             <div className="min-w-0">
               <p className="text-xs font-medium text-zinc-200">SSH tunnel</p>
-              <p className={`mt-0.5 truncate text-[11px] ${selectedProfileId && !loading && !selected ? 'text-status-danger' : 'text-zinc-500'}`}>
+              <p className={`mt-0.5 truncate text-xs ${selectedProfileId && !loading && !selected ? 'text-status-danger' : 'text-zinc-500'}`}>
                 {connectionSummary}
               </p>
             </div>
@@ -328,7 +328,7 @@ export const SshTunnelProfiles: React.FC<SshTunnelProfilesProps> = ({
                     <span className="min-w-0">
                       <span className="flex items-center gap-2 text-sm font-medium text-zinc-100">
                         Embedded tunnel
-                        <span className="rounded-full bg-status-warning/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-status-warning">Legacy</span>
+                        <span className="rounded-full bg-status-warning/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-status-warning">Legacy</span>
                       </span>
                       <span className="mt-0.5 block truncate text-xs text-zinc-500">{legacyTunnel.username}@{legacyTunnel.host}:{legacyTunnel.port}</span>
                     </span>
