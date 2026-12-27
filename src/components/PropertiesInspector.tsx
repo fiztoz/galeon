@@ -98,7 +98,7 @@ const Row: React.FC<RowProps> = ({ label, value, mono = false }) => {
 
   return (
     <div className="flex flex-col gap-0.5 py-2 border-b border-zinc-800 last:border-b-0">
-      <span className="text-[10px] uppercase tracking-wider text-zinc-500 font-medium">{label}</span>
+      <span className="text-xs uppercase tracking-wider text-zinc-500 font-medium">{label}</span>
       <div className="flex items-center justify-between gap-2 min-w-0 group">
         <span
           className={`text-sm text-zinc-300 break-all ${mono ? 'font-mono' : ''}`}
@@ -234,7 +234,7 @@ const PreviewBlock: React.FC<PreviewBlockProps> = ({
           {text}
         </pre>
         {truncated && (
-          <p className="text-[10px] uppercase tracking-wider text-zinc-500 mt-1.5">
+          <p className="text-xs uppercase tracking-wider text-zinc-500 mt-1.5">
             Showing first {Math.round(PREVIEW_TEXT_BYTES / 1024)} KB
           </p>
         )}
@@ -589,7 +589,7 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = ({
                     <div>
                       {isS3 ? (
                         <div className="py-2 border-b border-zinc-800">
-                          <span className="text-[10px] uppercase tracking-wider text-zinc-500 font-medium">
+                          <span className="text-xs uppercase tracking-wider text-zinc-500 font-medium">
                             Content Type
                           </span>
                           <div className="flex items-center gap-2 mt-1.5">
@@ -702,7 +702,7 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = ({
                     {/* Storage Class */}
                     {capabilities?.supportsStorageClass ? (
                       <div className="py-2 border-b border-zinc-800">
-                        <span className="text-[10px] uppercase tracking-wider text-zinc-500 font-medium">
+                        <span className="text-xs uppercase tracking-wider text-zinc-500 font-medium">
                           Storage Class
                         </span>
                         <div className="flex items-center gap-2 mt-1.5">
@@ -751,7 +751,7 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = ({
                     {metadata.userMetadata &&
                       Object.keys(metadata.userMetadata).length > 0 && (
                         <div className="py-2">
-                          <span className="text-[10px] uppercase tracking-wider text-zinc-500 font-medium">
+                          <span className="text-xs uppercase tracking-wider text-zinc-500 font-medium">
                             User Metadata
                           </span>
                           <div className="mt-2 rounded-lg border border-zinc-800 overflow-hidden">

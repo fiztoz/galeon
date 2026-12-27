@@ -283,6 +283,26 @@ html[data-theme='light'] {
   --color-raised-hover: #d4d4d8;
 }
 
+/*
+ * Issue #102. Light theme re-declares zinc-700 as a pale #d4d4d8, so an off
+ * switch track painted bg-zinc-700 left the white knob at 1.48:1. The off track
+ * gets its own token: unchanged zinc-700 in dark, a mid gray in light where the
+ * white knob reaches about 4.8:1 and the track still separates from the panel.
+ */
+:root { --switch-track-off: #3f3f46; }
+html[data-theme='light'] { --switch-track-off: #71717a; }
+.ui-switch-off { background: var(--switch-track-off); }
+
+/*
+ * Sync diff zebra. The old bg-zinc-800/30 vs /15 steps differed by about 1.03:1
+ * in both themes, and in light zinc-800 is itself near-white. Tint the panel
+ * instead: white at 8% in dark, black at 7% in light, odd rows left as the panel.
+ */
+:root { --sync-stripe: rgb(255 255 255 / 0.08); }
+html[data-theme='light'] { --sync-stripe: rgb(0 0 0 / 0.07); }
+.sync-diff-stripe { background: var(--sync-stripe); }
+.sync-diff-stripe-alt { background: transparent; }
+
 /* Working controls share geometry; emphasis comes from their role. */
 .ui-button {
   display: inline-flex;
@@ -331,12 +351,12 @@ html[data-theme='light'] .connection-field { background: #fff; }
 .connection-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 18px; }
 .connection-grid > div { min-width: 0; }
 .connection-grid-full { grid-column: 1 / -1; }
-.connection-help { margin-top: 6px; font-size: 11px; line-height: 17px; color: var(--color-zinc-500); }
+.connection-help { margin-top: 6px; font-size: 12px; line-height: 17px; color: var(--color-zinc-500); }
 .connection-disclosure { display: flex; align-items: center; gap: 7px; width: 100%; text-align: left; color: var(--color-zinc-300); font-size: 12px; min-height: 28px; }
 .connection-disclosure:hover { color: var(--accent-ink); }
-.connection-disclosure-hint { margin-left: auto; color: var(--color-zinc-500); font-size: 11px; }
+.connection-disclosure-hint { margin-left: auto; color: var(--color-zinc-500); font-size: 12px; }
 .connection-advanced { margin-top: 12px; padding: 16px; border: 1px solid var(--color-zinc-800); border-radius: 6px; background: var(--color-zinc-900); }
-.connection-keychain-note { display: flex; align-items: center; gap: 7px; color: var(--color-zinc-500); font-size: 11px; line-height: 17px; padding-top: 4px; }
+.connection-keychain-note { display: flex; align-items: center; gap: 7px; color: var(--color-zinc-500); font-size: 12px; line-height: 17px; padding-top: 4px; }
 .connection-keychain-note svg { flex-shrink: 0; }
 .connection-footer { flex-shrink: 0; border-top: 1px solid var(--color-zinc-800); background: var(--color-zinc-950); }
 .connection-footer-inner { max-width: 660px; margin: 0 auto; padding: 16px 28px; }
@@ -378,7 +398,7 @@ html[data-theme='light'] .connection-field { background: #fff; }
 .file-table { width: 100%; table-layout: fixed; }
 .file-table th, .file-table td { padding: 8px 12px; }
 .file-table thead { position: sticky; top: 0; z-index: 1; background: var(--color-zinc-900); }
-.file-table th { font-size: 11px; font-weight: 500; }
+.file-table th { font-size: 12px; font-weight: 500; }
 .file-table tbody { font-size: 13px; }
 .file-table th:nth-child(3), .file-table td:nth-child(3), .file-table th:nth-child(4), .file-table td:nth-child(4) { text-align: right; }
 .file-table td[colspan] { padding: 56px 24px; }
@@ -388,7 +408,7 @@ html[data-theme='light'] .connection-field { background: #fff; }
 .file-table tr.galeon-spacer { border: 0; }
 .file-table tr.galeon-spacer:hover { background: transparent; }
 .file-table .file-name > svg { width: 16px; height: 16px; }
-.pane-filter-button { padding: 4px 9px; border-radius: 4px; color: var(--color-zinc-500); font-size: 11px; line-height: 16px; font-weight: 500; }
+.pane-filter-button { padding: 4px 9px; border-radius: 4px; color: var(--color-zinc-500); font-size: 12px; line-height: 16px; font-weight: 500; }
 .pane-filter-button:hover { color: var(--color-zinc-200); background: var(--color-zinc-800); }
 .pane-filter-button[aria-pressed='true'] { color: var(--color-zinc-100); background: var(--color-zinc-800); }
 .file-table th:first-child { width: 40px; }
@@ -409,7 +429,7 @@ html[data-theme='light'] .connection-field { background: #fff; }
   .pane-chrome { flex-wrap: wrap; }
   .pane-chrome > .pane-search { flex-basis: 100%; }
   .file-table th:nth-child(4), .file-table td:nth-child(4) { display: none; }
-  .file-table .compact-date { display: block; margin-top: 2px; font-size: 11px; color: var(--color-zinc-500); }
+  .file-table .compact-date { display: block; margin-top: 2px; font-size: 12px; color: var(--color-zinc-500); }
   .file-table th:nth-child(3) { width: 80px; }
   .file-table th, .file-table td { padding: 8px; }
 }

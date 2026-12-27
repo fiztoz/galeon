@@ -634,13 +634,13 @@ export function SyncPanel({
               {/* Summary bar */}
               <div className="px-6 py-3 border-b border-zinc-800 shrink-0 flex items-center space-x-4 font-mono text-sm">
                 {(counts.upload ?? 0) > 0 && (
-                  <span className="flex items-center space-x-1 text-gale-teal">
+                  <span className="flex items-center space-x-1 text-zinc-300">
                     <ArrowUpFromLine className="w-3.5 h-3.5" />
                     <span className="tabular-nums">{counts.upload}</span>
                   </span>
                 )}
                 {(counts.download ?? 0) > 0 && (
-                  <span className="flex items-center space-x-1 text-status-success">
+                  <span className="flex items-center space-x-1 text-zinc-300">
                     <ArrowDownToLine className="w-3.5 h-3.5" />
                     <span className="tabular-nums">{counts.download}</span>
                   </span>

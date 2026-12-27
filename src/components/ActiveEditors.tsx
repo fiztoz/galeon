@@ -67,7 +67,7 @@ export const ActiveEditors: React.FC<ActiveEditorsProps> = ({ sessions, onStop, 
         onClick={() => setOpen((o) => !o)}
         title="Active external editors"
         aria-expanded={open}
-        className="inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 px-2 py-1 rounded-md font-medium transition-colors"
+        className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 px-2 py-1 rounded-md font-medium transition-colors"
       >
         <Pencil className="w-3 h-3 text-gale-teal" />
         <span>Editing ({sessions.length})</span>
@@ -113,7 +113,7 @@ export const ActiveEditors: React.FC<ActiveEditorsProps> = ({ sessions, onStop, 
             ))}
           </div>
 
-          <div className="px-4 py-2 text-[11px] text-zinc-500 border-t border-zinc-800">
+          <div className="px-4 py-2 text-xs text-zinc-500 border-t border-zinc-800">
             Saving in your editor re-uploads automatically. <X className="inline w-3 h-3 align-text-bottom" /> on disconnect or after 2h idle.
           </div>
         </div>

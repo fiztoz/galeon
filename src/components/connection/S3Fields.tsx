@@ -155,8 +155,8 @@ export function S3Fields({ bucket, setBucket, accessKey, setAccessKey, secretKey
                 <span className="text-xs font-medium text-zinc-200">Virtual host style</span>
                 <p className="connection-help">Use bucket.endpoint.com URLs</p>
               </div>
-              <button type="button" onClick={() => setUseVirtualHostStyle(!useVirtualHostStyle)} role="switch" aria-label="Virtual host style" aria-checked={useVirtualHostStyle} className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${useVirtualHostStyle ? 'bg-gale-teal' : 'bg-zinc-700'}`}>
-                <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow ring-1 ring-black/20 transition-transform ${useVirtualHostStyle ? 'translate-x-4.5' : 'translate-x-1'}`} />
+              <button type="button" onClick={() => setUseVirtualHostStyle(!useVirtualHostStyle)} role="switch" aria-label="Virtual host style" aria-checked={useVirtualHostStyle} className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${useVirtualHostStyle ? 'bg-gale-teal' : 'ui-switch-off'}`}>
+                <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow ring-1 ring-black/40 transition-transform ${useVirtualHostStyle ? 'translate-x-4.5' : 'translate-x-1'}`} />
               </button>
             </div>
             <div className="connection-grid">

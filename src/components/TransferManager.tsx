@@ -58,21 +58,21 @@ const progressBarColor = (status: TransferState['status']) => {
 const statusChip = (status: TransferState['status']) => {
   switch (status) {
     case 'queued':
-      return <span className="px-2 py-0.5 rounded-full text-[10px] bg-zinc-800 text-zinc-400 border border-zinc-700/30">Queued</span>;
+      return <span className="px-2 py-0.5 rounded-full text-xs bg-zinc-800 text-zinc-400 border border-zinc-700/30">Queued</span>;
     case 'active':
-      return <span className="px-2 py-0.5 rounded-full text-[10px] bg-doubloon/15 text-doubloon border border-doubloon/20">Active</span>;
+      return <span className="px-2 py-0.5 rounded-full text-xs bg-doubloon/15 text-doubloon border border-doubloon/20">Active</span>;
     case 'retrying':
-      return <span className="px-2 py-0.5 rounded-full text-[10px] bg-status-warning/10 text-status-warning border border-status-warning/30">Retrying</span>;
+      return <span className="px-2 py-0.5 rounded-full text-xs bg-status-warning/10 text-status-warning border border-status-warning/30">Retrying</span>;
     case 'paused':
-      return <span className="px-2 py-0.5 rounded-full text-[10px] bg-zinc-800/50 text-zinc-500 border border-zinc-700/20">Paused</span>;
+      return <span className="px-2 py-0.5 rounded-full text-xs bg-zinc-800/50 text-zinc-400 border border-zinc-700/20">Paused</span>;
     case 'completed':
-      return <span className="px-2 py-0.5 rounded-full text-[10px] bg-status-success/10 text-status-success border border-status-success/30">Completed</span>;
+      return <span className="px-2 py-0.5 rounded-full text-xs bg-status-success/10 text-status-success border border-status-success/30">Completed</span>;
     case 'failed':
-      return <span className="px-2 py-0.5 rounded-full text-[10px] bg-status-danger/10 text-status-danger border border-status-danger/30">Failed</span>;
+      return <span className="px-2 py-0.5 rounded-full text-xs bg-status-danger/10 text-status-danger border border-status-danger/30">Failed</span>;
     case 'cancelled':
-      return <span className="px-2 py-0.5 rounded-full text-[10px] bg-zinc-800/50 text-zinc-500 border border-zinc-700/20">Cancelled</span>;
+      return <span className="px-2 py-0.5 rounded-full text-xs bg-zinc-800/50 text-zinc-400 border border-zinc-700/20">Cancelled</span>;
     case 'verifying':
-      return <span className="px-2 py-0.5 rounded-full text-[10px] bg-gale-teal/15 text-gale-teal border border-gale-teal/20">Verifying</span>;
+      return <span className="px-2 py-0.5 rounded-full text-xs bg-gale-teal/15 text-gale-teal border border-gale-teal/20">Verifying</span>;
   }
 };
 
@@ -629,7 +629,7 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
                     </>
                   )}
                   {transfer.status === 'retrying' && (
-                    <span className="text-status-warning text-[10px] max-w-[10rem] truncate" title={transfer.error}>
+                    <span className="text-status-warning text-xs max-w-[10rem] truncate" title={transfer.error}>
                       Retry {transfer.retryAttempt ?? '?'}/{transfer.retryMax ?? '?'}…
                     </span>
                   )}
@@ -709,7 +709,7 @@ export const TransferManager: React.FC<TransferManagerProps> = ({ onRetry }) => 
                 />
               </div>
               
-              <div className="flex justify-between text-[10px] text-zinc-500 font-mono metric-text">
+              <div className="flex justify-between text-xs text-zinc-500 font-mono metric-text">
                 <span>{transfer.percentage.toFixed(1)}%</span>
                 <span>
                   {transfer.status === 'failed' && transfer.error ? (

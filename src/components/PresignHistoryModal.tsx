@@ -52,7 +52,7 @@ const HistoryItem: React.FC<{
         <div className="flex items-center space-x-2 min-w-0">
           <span className={`text-sm font-medium truncate ${isExpired ? 'text-zinc-500' : ''}`}>{entry.fileName}</span>
           {(entry.operation === 'upload') && (
-            <span className="text-[10px] uppercase tracking-wider bg-status-warning/10 text-status-warning px-1.5 py-0.5 rounded font-semibold">Upload</span>
+            <span className="text-xs uppercase tracking-wider bg-status-warning/10 text-status-warning px-1.5 py-0.5 rounded font-semibold">Upload</span>
           )}
           {isExpired && <span className="text-xs text-status-danger">Expired</span>}
         </div>

@@ -51,12 +51,12 @@ export function ShortcutsDialog({ open, onClose, platform }: {
                     {row.chords.map((chord, chordIndex) => (
                       <span key={chord} className="flex items-center gap-1">
                         {chordIndex > 0 && (
-                          <span className="text-[11px] text-zinc-600">or</span>
+                          <span className="text-xs text-zinc-400">or</span>
                         )}
                         {formatChord(chord, platform).map((label, labelIndex) => (
                           <kbd
                             key={`${label}-${labelIndex}`}
-                            className="min-w-[1.5rem] rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-center text-[11px] font-medium text-zinc-300"
+                            className="min-w-[1.5rem] rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-center text-xs font-medium text-zinc-300"
                           >
                             {label}
                           </kbd>

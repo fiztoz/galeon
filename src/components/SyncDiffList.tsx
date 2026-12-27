@@ -88,13 +88,11 @@ function DiffRow({ row }: { row: SyncDiffRow }) {
         ${last ? 'border-b rounded-b-lg' : ''}
         ${isDeleteAction(entry.action)
           ? 'bg-status-danger/10 border-l-2 border-l-red-500'
-          : entry.action === 'skip'
-          ? (index % 2 === 0 ? 'bg-zinc-900/50' : 'bg-zinc-900/25')
-          : (index % 2 === 0 ? 'bg-zinc-800/30' : 'bg-zinc-800/15')}`}
+          : (index % 2 === 0 ? 'sync-diff-stripe' : 'sync-diff-stripe-alt')}`}
     >
       <span className="flex-1 font-mono text-xs text-zinc-200 truncate">{entry.relativePath}</span>
-      <span className="text-zinc-500 text-xs ml-3 shrink-0 hidden sm:block">{entry.reason}</span>
-      <span className="font-mono text-xs text-zinc-500 ml-3 shrink-0 tabular-nums w-20 text-right">
+      <span className="text-zinc-400 text-xs ml-3 shrink-0 hidden sm:block">{entry.reason}</span>
+      <span className="font-mono text-xs text-zinc-400 ml-3 shrink-0 tabular-nums w-20 text-right">
         {formatBytes(entry.localSize ?? entry.remoteSize)}
       </span>
     </div>
