@@ -1997,7 +1997,7 @@ dependencies = [
 
 [[package]]
 name = "galeon"
-version = "1.0.0-alpha.10"
+version = "1.0.0-alpha.11"
 dependencies = [
  "aws-config",
  "aws-credential-types",

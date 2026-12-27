@@ -21,13 +21,12 @@ page (unsigned NSIS `.exe`, `.deb`, AppImage). See the README install sections.
 
 ## First launch
 
-On a fresh install, Galeon shows a short onboarding wizard:
+On a fresh install, Galeon opens with one welcome screen:
 
-1. **Welcome** — what Galeon is
-2. **Choose your isle** — pick S3-compatible, SFTP, FTP/FTPS, or WebDAV
-3. **Secure by default** — saved credentials live in your Mac's secure password system
-4. **Offline by design** — no tracking, telemetry, or crash-report upload
-5. **Start sailing** — create your first profile or skip for now
+1. Under **Connect to**, pick your storage: S3-compatible, SFTP, FTP or FTPS, WebDAV, Azure Blob Storage, or Google Cloud Storage.
+2. Press **Continue** to open the connection form for it, or **Skip** to go straight to the form.
+
+The screen also says where saved passwords and keys are kept (the macOS Keychain, Windows Credential Manager, or your system's keyring on Linux) and that Galeon sends no telemetry.
 
 You can reopen onboarding anytime from **Settings → Show onboarding again**.
 
@@ -62,7 +61,7 @@ Galeon does not run OpenSSH or import secrets from the config. Runtime-only `Mat
 ## Connect
 
 - **Single-click** a saved profile to load its settings.
-- **Double-click** to connect immediately.
+- **Double-click** to connect immediately, or press **Enter** on the selected profile.
 - Or use **Quick Connect** with unsaved credentials.
 
 ## Connect through an SSH tunnel
@@ -107,7 +106,7 @@ Open **Settings** from the connection screen header or the connected-session hea
 | About Galeon | Version, bundle ID, platform |
 | Privacy | Offline-by-design trust copy |
 | Credentials | Session lock status; **Lock credentials now** clears in-memory secrets |
-| Onboarding | Reset and replay the first-run wizard |
+| Onboarding | Show the welcome screen again |
 
 **Lock credentials now** clears only the in-memory cache for this app session. It does not delete saved credentials from your Mac's secure password system.
 

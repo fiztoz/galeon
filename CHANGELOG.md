@@ -1,19 +1,4 @@
-## [Unreleased]
-
-### Fixed
-
-- **Remaining styling drift from DESIGN.md (#102).** The S3 "Virtual host
-  style" switch had a white knob on a pale track in the light theme (1.48:1);
-  its off track now uses a mid gray there (about 4.8:1), and the knob outline
-  is stronger so it reads on the teal on state too. Sync diff rows alternate
-  with a theme-aware tint (white at 8% in dark, black at 7% in light) instead
-  of two near-identical zinc alpha steps, and skipped rows stripe the same
-  way. The Sync diff summary no longer colours upload teal and download
-  emerald, so direction is neutral everywhere. The 35 `text-[10px]` and
-  `text-[11px]` uses, plus six 11px rules in `index.css`, move up to 12px
-  (`text-xs`), and the small labels in the command palette, sync diff rows,
-  paused and cancelled transfer badges, and the shortcuts dialog use the
-  muted zinc-400 caption colour.
+## [1.0.0-alpha.11] - 2026-12-27
 
 ### Added
 
@@ -34,6 +19,71 @@
   that appears in more than one file. If any file holds secrets, one
   confirmation lists the files and profiles first, and each file is still
   checked against the hash from its own preview.
+- **Download whole folders.** Right-click a folder and choose **Download
+  folder…**, or select files and folders together and press **Download**. The
+  folder tree is kept, and files that already exist go through the usual
+  conflict dialog.
+- **Preview files over SFTP and FTP.** Images, text and PDFs now preview as
+  they do on S3. FTP has to fetch the whole file, so previews there stop at
+  25 MB.
+- **Cancel a running sync.** **Cancel sync** starts no more items and cancels
+  the transfers the run began. What already finished stays applied, deletions
+  included. The panel says what ran and what didn't, and the run history shows
+  the run as cancelled, not failed.
+- **Cancel all, Retry failed and Start in the transfer drawer.** **Cancel all**
+  asks first. Transfers restored from an earlier session can now be started or
+  cancelled.
+
+### Changed
+
+- **Sync shows its progress and result.** Applying a sync shows a progress bar,
+  then what was uploaded, downloaded and deleted. Failed items are listed with
+  the reason, and **Recompute and retry** applies only what still differs.
+- **One connection form for every protocol.** All of them use the same layout. A
+  missing value is shown under its field, and common server errors come with a
+  sentence of advice.
+- **Onboarding is one screen.** It offers all six kinds of storage, Azure and
+  Google Cloud Storage included, and names the password store of the system you
+  are on.
+- **Auto-saved connections are named after what they connect to**, such as
+  `deploy@files.example.com`, instead of a random name. A notice says when a
+  connection was saved.
+- **Each transfer has its own row.** Two transfers of the same file no longer
+  share one. The transfer list and the sync diff draw only the rows in view, so
+  they stay quick with thousands of files.
+- Press Enter on the selected saved profile to connect. The arrow keys change
+  the theme in Settings.
+- Tauri 2.13.1, notify 9 (it watches files opened with **Edit Externally**), Vite
+  8.4.4 and TypeScript 7.1, among other dependency updates.
+
+### Fixed
+
+- **Deleting a saved profile asks first.** The trash button on a connection or
+  sync profile used to delete it at once. If the delete fails, the dialog now
+  says why.
+- **Shared links show the time they have left.** A 7-day link still said
+  "Expires in 7d" six days later. **Clear all** now asks first.
+- Buttons in the SSH key helper no longer submit the connection form.
+- The Sync, Export, Import and SSH tunnel dialogs close on Escape, keep keyboard
+  focus inside and return it when they close.
+- Every icon-only button has a name for screen readers, and actions that
+  appeared only on hover also appear on keyboard focus.
+- Settings shows an error when locking credentials or resetting onboarding
+  fails.
+- Progress bars, status badges and buttons use the colours from DESIGN.md again:
+  a finished transfer is green, and nothing pulses.
+- **Remaining styling drift from DESIGN.md (#102).** The S3 "Virtual host
+  style" switch had a white knob on a pale track in the light theme (1.48:1);
+  its off track now uses a mid gray there (about 4.8:1), and the knob outline
+  is stronger so it reads on the teal on state too. Sync diff rows alternate
+  with a theme-aware tint (white at 8% in dark, black at 7% in light) instead
+  of two near-identical zinc alpha steps, and skipped rows stripe the same
+  way. The Sync diff summary no longer colours upload teal and download
+  emerald, so direction is neutral everywhere. The 35 `text-[10px]` and
+  `text-[11px]` uses, plus six 11px rules in `index.css`, move up to 12px
+  (`text-xs`), and the small labels in the command palette, sync diff rows,
+  paused and cancelled transfer badges, and the shortcuts dialog use the
+  muted zinc-400 caption colour.
 
 ### Security
 
@@ -42,6 +92,8 @@
   operations meant to be constant-time). Galeon uses this SDK only to change an
   S3 object's content type or storage class.
 - Update `rustix` to 1.1.7, addressing RUSTSEC-2026-0486.
+- Update `quinn-proto`, `quinn-udp`, `rustls-webpki`, `url`, `libz-sys` and
+  `webpki-root-certs`, addressing 13 more RustSec advisories.
 
 ## [1.0.0-alpha.10] - 2026-12-12
 
