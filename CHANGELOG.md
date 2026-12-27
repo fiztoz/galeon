@@ -20,6 +20,14 @@
   confirmation lists the files and profiles first, and each file is still
   checked against the hash from its own preview.
 
+### Security
+
+- Update the AWS SDK (`aws-sdk-s3` 1.163, `aws-sigv4` 1.6.6), which drops
+  `crypto-bigint` 0.5.5 and addresses RUSTSEC-2026-0387 (timing side channels in
+  operations meant to be constant-time). Galeon uses this SDK only to change an
+  S3 object's content type or storage class.
+- Update `rustix` to 1.1.7, addressing RUSTSEC-2026-0486.
+
 ## [1.0.0-alpha.10] - 2026-12-12
 
 ### Fixed
