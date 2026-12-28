@@ -1,4 +1,4 @@
-## [1.0.0-alpha.11] - 2026-12-28
+## [1.0.0-alpha.11] - 2026-12-29
 
 The new screens in this release were tried on macOS but not yet on Windows.
 
