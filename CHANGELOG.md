@@ -96,6 +96,8 @@ The new screens in this release were tried on macOS but not yet on Windows.
 - Update `rustix` to 1.1.7, addressing RUSTSEC-2026-0486.
 - Update `quinn-proto`, `quinn-udp`, `rustls-webpki`, `url`, `libz-sys` and
   `webpki-root-certs`, addressing 13 more RustSec advisories.
+- Update `zbus` to 5.19.1 in the Linux build, addressing RUSTSEC-2026-0724 (a
+  message with an unknown header field can cut a program off from D-Bus).
 
 ## [1.0.0-alpha.10] - 2026-12-12
 
