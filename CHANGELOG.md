@@ -1,5 +1,7 @@
 ## [1.0.0-alpha.11] - 2026-12-28
 
+The new screens in this release were tried on macOS but not yet on Windows.
+
 ### Added
 
 - **Read-only MCP server.** `galeon mcp` lets an AI app such as Claude
