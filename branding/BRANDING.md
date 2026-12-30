@@ -55,6 +55,25 @@ Modern desktop apps require a **logo system**, not a single static mark. Galeon 
 | [galeon-glyph.svg](logo/galeon-glyph.svg) | Micro mark for 16–24px contexts |
 | [galeon-logo-horizontal.svg](logo/galeon-logo-horizontal.svg) | Full lockup (mark + wordmark) for README, site, docs |
 | [galeon-app-icon.svg](logo/galeon-app-icon.svg) | App icon source — feed to `bun run tauri icon` |
+| [dmg/background.svg](dmg/background.svg) | Installer window background (macOS `.dmg`) |
+
+### Installer window
+
+The gale strokes blow Galeon towards Applications, and the middle one ends in the pennant.
+Over a picture, Finder writes the icon names in black, in dark mode too (seen on macOS 15
+and 26). The water behind them stays `#107F9E`, where black (4.55:1) and white (4.61:1)
+both pass WCAG AA, in case another version differs. Icon
+positions live in `bundle.macOS.dmg` in `src-tauri/tauri.conf.json`; move both together.
+
+After editing the SVG, export it at 2x and mark it 144 dpi so Finder draws it sharp at
+660 × 400:
+
+```sh
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+  --allow-file-access-from-files --force-device-scale-factor=2 --window-size=660,400 \
+  --screenshot="$PWD/src-tauri/dmg/background.png" "file://$PWD/branding/dmg/background.svg"
+sips -s dpiWidth 144 -s dpiHeight 144 src-tauri/dmg/background.png
+```
 
 ---
 
