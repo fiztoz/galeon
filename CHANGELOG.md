@@ -1,3 +1,13 @@
+## [Unreleased]
+
+### Changed
+
+- **The macOS installer window shows what to do.** It opens at a fixed size with
+  Galeon and the Applications folder side by side and a background that says to drag
+  one into the other.
+- **The `.dmg` is notarized too.** In alpha.12 Apple had checked only the app inside,
+  so a strict Gatekeeper check refused the disk image.
+
 ## [1.0.0-alpha.12] - 2026-12-31
 
 ### Added

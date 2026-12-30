@@ -34,6 +34,8 @@ jobs:
       notarized: ${{ steps.verified.outputs.notarized }}
     env:
       MACOS_SIGNING_MODE: ${{ vars.MACOS_SIGNING_MODE || 'adhoc' }}
+      # On CI, Tauri skips laying out the DMG window unless told otherwise.
+      TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
     steps:
       - name: Resolve the release tag safely
         id: tag
@@ -176,6 +178,22 @@ jobs:
           bun run tauri build --target universal-apple-darwin \
             --config "{\"bundle\":{\"createUpdaterArtifacts\":$NOTARIZE}}" -- --locked
 
+      # Tauri notarizes the app but not the DMG around it, which is the file a
+      # browser marks as downloaded and Gatekeeper assesses first.
+      - name: Notarize the DMG
+        if: steps.signing.outputs.notarize == 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          DMG=$(ls src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+          xcrun notarytool submit "$DMG" --wait --timeout 2h \
+            --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID"
+          # Fails unless Apple accepted the submission.
+          xcrun stapler staple "$DMG"
+
       - name: Verify artifact signature and requested notarization
         id: verified
         env:
@@ -184,6 +202,8 @@ jobs:
           bash scripts/verify-macos-release.sh \
             src-tauri/target/universal-apple-darwin/release/bundle/macos/Galeon.app \
             "$MACOS_SIGNING_MODE" "$NOTARIZE" >> "$GITHUB_OUTPUT"
+          bash scripts/verify-dmg.sh \
+            src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg "$NOTARIZE"
 
       # Updates replace the installed app with this archive, not with the DMG, so
       # the copy inside it has to pass the same signature and notarization gate.
