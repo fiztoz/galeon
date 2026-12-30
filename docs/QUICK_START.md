@@ -5,16 +5,20 @@ Get from install to your first connection in a few minutes.
 ## Install (downloaded `.dmg`)
 
 Download the `.dmg` from [GitHub Releases](https://github.com/fiztoz/galeon/releases).
-Default builds are **ad-hoc signed, not notarized**, so Gatekeeper can block first open.
+Each release says whether it is **notarized**.
 
 1. Open the DMG and drag **Galeon** to **Applications**.
-2. In **Applications**, try **right-click** Galeon → **Open** → confirm **Open**.
+2. Open it. A notarized build asks for one confirmation. If the release says **not
+   notarized**, Gatekeeper can block it: in **Applications**, try **right-click** Galeon → **Open** → confirm **Open**.
    If still blocked, after that attempt use **System Settings → Privacy & Security
    → Open Anyway**, only if you trust this download. Never disable Gatekeeper.
 3. After that, normal double-click usually works for **this** install. A new build
    may need approval again. See the [release guide](RELEASE_MACOS.md).
 
-When a new version arrives, replace the app the same way (no automatic updater yet).
+On macOS, Galeon looks for a new version once a day and offers to install it. You can
+also use **Galeon → Check for Updates…**, or turn the daily check off in **Settings →
+Updates**. Versions up to 1.0.0-alpha.11 have no updater, so replace those by hand once.
+On Windows and Linux, download each new version from the same page.
 
 Windows and Linux installers are on the same [Releases](https://github.com/fiztoz/galeon/releases)
 page (unsigned NSIS `.exe`, `.deb`, AppImage). See the README install sections.
@@ -124,7 +128,7 @@ Unsigned or dev builds may prompt more often than a signed release build. See [R
 
 ## Privacy
 
-Galeon is an offline desktop app. It connects only to storage locations you configure. It does not track usage, phone home, or upload crash reports.
+Galeon connects only to storage locations you configure. The one exception is the macOS update check, which asks GitHub once a day for the newest version and sends nothing about you; **Settings → Updates** turns it off. Galeon does not track usage or upload crash reports.
 
 ## Development
 

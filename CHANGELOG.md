@@ -1,3 +1,23 @@
+## [Unreleased]
+
+### Added
+
+- **In-app updates on macOS.** Galeon looks for a new version once a day and shows
+  a notice when there is one; **Galeon → Check for Updates…** asks right away. Press
+  **Update** to download and install it, then restart when it suits you. If transfers,
+  syncs, deletes or open editors would be interrupted, Galeon says so first. Every
+  update must carry Galeon's own signature for the exact version offered. Versions up
+  to 1.0.0-alpha.11 have no updater, so install this one by hand.
+
+### Changed
+
+- **Galeon now makes one request you did not start.** The macOS update check asks
+  GitHub for the newest version. It sends nothing about you or your storage, does not
+  run on first launch, and can be turned off in **Settings → Updates**.
+- **The first signed version may ask for your Keychain password.** macOS ties saved
+  passwords to an app's signature, and earlier builds had no developer identity.
+  Choose **Always Allow**; later updates keep the same identity.
+
 ## [1.0.0-alpha.11] - 2026-12-29
 
 The new screens in this release were tried on macOS but not yet on Windows.

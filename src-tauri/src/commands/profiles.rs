@@ -214,6 +214,10 @@ pub fn get_app_metadata() -> AppMetadata {
         version: env!("CARGO_PKG_VERSION").to_string(),
         identifier: "com.fizto.galeon".to_string(),
         platform: std::env::consts::OS.to_string(),
+        #[cfg(target_os = "macos")]
+        updates_supported: app_update::SUPPORTED,
+        #[cfg(not(target_os = "macos"))]
+        updates_supported: false,
     }
 }
 

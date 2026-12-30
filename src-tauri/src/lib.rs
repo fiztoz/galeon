@@ -9,6 +9,7 @@
 //!   `sftp_native`, `ftp_native`, `transfer_retry` — protocol + secret domains
 //! - `session_open` — profile → live session, shared by `connect_storage` and `mcp`
 //! - `mcp` — the read-only MCP server behind `galeon mcp`
+//! - `app_update` — the macOS in-app updater
 //!
 //! New behavior belongs in a domain module, not in a command body.
 
@@ -31,6 +32,8 @@ use uuid::Uuid;
 
 // Protocol and credential domains — these own their own behavior.
 
+#[cfg(target_os = "macos")]
+pub mod app_update;
 pub mod credentials;
 pub mod ftp_native;
 pub mod http_connect;
@@ -97,6 +100,10 @@ pub fn run() {
     tauri::Builder::default()
         .manage(GaleonEngine::default())
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.handle()
+                .plugin(tauri_plugin_updater::Builder::new().build())?;
+
             if let Err(err) = menu_bar::install(app.handle()) {
                 eprintln!("Failed to install app menu: {err}");
             }
@@ -189,7 +196,15 @@ pub fn run() {
             reset_onboarding,
             get_app_metadata,
             lock_credentials_now,
-            get_credential_unlock_status
+            get_credential_unlock_status,
+            #[cfg(target_os = "macos")]
+            check_for_update,
+            #[cfg(target_os = "macos")]
+            install_update,
+            #[cfg(target_os = "macos")]
+            get_unfinished_work,
+            #[cfg(target_os = "macos")]
+            restart_app
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

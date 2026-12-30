@@ -65,5 +65,11 @@
       "hardenedRuntime": true,
       "entitlements": "entitlements.plist"
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERDRDlCM0U1NDVBRjREMzQKUldRMFRhOUY1YlBaM08xTU9iUkduK1NOelpvNUJTN0gzeVpzaHNaMDRHRHhya0hab2QyOUZHdDcK",
+      "requireSignedVersion": true
+    }
   }
 }

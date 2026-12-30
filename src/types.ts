@@ -16,8 +16,19 @@ export interface AppSettings {
   splitRatio?: number | null;
   /** "system" | "dark" | "light"; absent or unknown resolves to system. */
   theme?: string | null;
+  /** Opt-out of the daily update check; absent means checks are on. */
+  updateChecksDisabled?: boolean;
   createdAtMs: number;
   updatedAtMs: number;
+}
+
+export interface AppMetadata {
+  productName: string;
+  version: string;
+  identifier: string;
+  platform: string;
+  /** Whether this build can update itself (signed macOS builds). */
+  updatesSupported: boolean;
 }
 
 export interface BandwidthRule {

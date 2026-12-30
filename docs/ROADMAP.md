@@ -17,19 +17,20 @@ macOS `.dmg` artifacts produced by `.github/workflows/release.yml` are all publi
 
 | Do now | Still deferred |
 |--------|----------------|
-| Public repo; CI builds macOS `.dmg`, Windows `.exe`, Linux `.deb`/AppImage on a `v*` tag → GitHub Release | Auto-update (`tauri-plugin-updater`) — needs a trusted signing story and an availability commitment |
-| Ad-hoc signed builds, explicitly labelled **not notarized** | Paid **Developer ID** + **notarization** — optional, enabled by signing mode and CI secrets |
-| One-time Gatekeeper step documented: right-click → **Open** | "Double-click and it just works" for strangers |
+| Public repo; CI builds macOS `.dmg`, Windows `.exe`, Linux `.deb`/AppImage on a `v*` tag → GitHub Release | In-app updates on Windows and Linux |
+| macOS **Developer ID** + **notarization** and in-app updates, enabled by signing mode and CI secrets | Signed Windows installer |
+| Ad-hoc builds stay possible, explicitly labelled **not notarized**, with the Gatekeeper step documented | — |
 | Product polish users actually feel | Docs site, published Cyberduck/FileZilla benchmark comparison |
 
 **The honest constraint:** a build that is not notarized still trips Gatekeeper on
 first launch for anyone who didn't build it themselves. Publishing the source and
-the artifact doesn't change that, and auto-update doesn't fix it. Until Apple
-notarization is configured, release copy explains the per-app Gatekeeper approval
-flow in [RELEASE_MACOS.md](RELEASE_MACOS.md), rather than implying a store-grade install.
+the artifact doesn't change that. Whenever a release is not notarized, its copy
+explains the per-app Gatekeeper approval flow in [RELEASE_MACOS.md](RELEASE_MACOS.md),
+rather than implying a store-grade install.
 
 Install story: download the `.dmg` from Releases → drag Galeon to Applications →
-**right-click → Open** the first time → replace the app for each new release.
+open it (**right-click → Open** the first time if the build is not notarized) →
+later versions install from inside the app, once a notarized version is installed.
 
 Technical notes: [RELEASE_MACOS.md](RELEASE_MACOS.md). Agent rules: [AGENTS.md](../AGENTS.md) §6.
 
@@ -139,7 +140,7 @@ install friction, not opening the doors.
 
 - **Developer ID** sign + **notarize** + staple macOS `.dmg` (Gatekeeper clean) — opt into `MACOS_SIGNING_MODE=developer-id` with the documented secrets
 - One stable public download name/link + short install copy (download → open → Applications → launch)
-- **Auto-updates** (`tauri-plugin-updater`) via **public** release assets *or* a private bucket/proxy — never a PAT baked into the app
+- ✅ **In-app updates on macOS** (`tauri-plugin-updater`) from public release assets, no PAT in the app; Windows and Linux still to do
 - Windows `.msi` if an MSI is still wanted (NSIS `.exe` already ships); Linux `.deb` / AppImage already ship from CI as of 1.0.0-alpha.4
 - Docs site; i18n scaffolding
 - Published **benchmark comparison** vs Cyberduck & FileZilla (the harness exists; public rival numbers wait for this milestone)
@@ -177,8 +178,8 @@ install friction, not opening the doors.
 |----------|--------|-----------|
 | Audience | **Public** | Source repo, issues, and CI-built release artifacts are public; install friction is documented honestly rather than papered over |
 | Public installer releases | **Yes — built by CI on tag** | Supersedes the earlier "deferred" call. Artifacts come from `.github/workflows/release.yml`, never from a hand-run local script |
-| Apple paid program | Deferred, optional | Ad-hoc signed, unnotarized builds publish by default; verified Developer ID/notarization is opt-in |
-| Auto-update | Deferred | Needs trusted signatures + a feed; no update server planned. Manual download per release |
-| Update hosting later | Prefer public Releases *or* object storage | No GitHub PAT inside the app |
+| Apple paid program | Enrolled | `MACOS_SIGNING_MODE=developer-id` publishes signed, notarized builds; ad-hoc remains the fallback for forks |
+| In-app updates | **macOS only** | Needs a notarized build; signed with a separate updater key. Windows and Linux are manual downloads |
+| Update hosting | Static JSON on the `update-feed` release | GitHub's `releases/latest` skips prereleases; no server to run and no GitHub PAT inside the app |
 | Bundle identifier | Keep `com.fizto.galeon` | It is also the keyring namespace and `app_config_dir`; renaming orphans existing users' credentials and profiles without a migration (AGENTS.md §6) |
-| Third-party runtime requests | **None** | UI fonts are vendored under OFL in `public/fonts/` and the CSP names no external host, so a launch makes zero outbound requests. Verified, not asserted |
+| Third-party runtime requests | **Only the macOS update check** | Once a day to GitHub, no identifier sent, off switch in Settings, skipped on first launch. UI fonts are vendored under OFL in `public/fonts/` and the CSP names no external host |

@@ -77,6 +77,7 @@ pub(crate) fn default_app_settings() -> AppSettings {
         local_pane_path: None,
         theme: None,
         split_ratio: None,
+        update_checks_disabled: false,
         created_at_ms: now,
         updated_at_ms: now,
     }

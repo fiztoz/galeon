@@ -3,6 +3,7 @@ import { Cloud, Database, FolderSync, HardDrive, KeyRound, Server, ShieldCheck }
 import type { StorageProtocol } from '../types';
 import { ModalSurface } from './ModalSurface';
 import { credentialStoreName } from '../platformNames';
+import { detectShortcutPlatform } from '../keyboardShortcuts';
 
 export type OnboardingProtocol = StorageProtocol;
 
@@ -33,7 +34,10 @@ const PROTOCOL_CHOICES: {
 export function OnboardingWizard({ onComplete, onSkip }: OnboardingWizardProps) {
   const [selectedProtocol, setSelectedProtocol] = useState<OnboardingProtocol | null>(null);
   const titleId = useId();
-  const store = credentialStoreName(typeof navigator === 'undefined' ? null : navigator);
+  const nav = typeof navigator === 'undefined' ? null : navigator;
+  const store = credentialStoreName(nav);
+  // Only macOS builds check for updates; see hooks/useAppUpdate.
+  const checksForUpdates = detectShortcutPlatform(nav) === 'mac';
 
   return (
     <ModalSurface
@@ -89,7 +93,7 @@ export function OnboardingWizard({ onComplete, onSkip }: OnboardingWizardProps) 
           <ShieldCheck className="w-4 h-4 mt-px shrink-0 text-gale-teal" aria-hidden="true" />
           <span>
             Passwords and keys you save go to {store}, never to a file. Galeon sends no telemetry and connects
-            only to the places you set up.
+            only to the places you set up{checksForUpdates && ', plus a daily update check you can turn off in Settings'}.
           </span>
         </p>
       </div>
