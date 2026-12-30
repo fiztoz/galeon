@@ -1,4 +1,4 @@
-## [Unreleased]
+## [1.0.0-alpha.12] - 2026-12-31
 
 ### Added
 
@@ -11,12 +11,20 @@
 
 ### Changed
 
+- **The macOS download is signed with a Developer ID and notarized by Apple.** It
+  opens with a normal double-click; the right-click → Open step is gone.
 - **Galeon now makes one request you did not start.** The macOS update check asks
   GitHub for the newest version. It sends nothing about you or your storage, does not
   run on first launch, and can be turned off in **Settings → Updates**.
 - **The first signed version may ask for your Keychain password.** macOS ties saved
   passwords to an app's signature, and earlier builds had no developer identity.
   Choose **Always Allow**; later updates keep the same identity.
+
+### Security
+
+- Update `zbus` to 5.19.2 and `zvariant` to 5.15.2 in the Linux build, addressing
+  RUSTSEC-2026-0740 and RUSTSEC-2026-0741 (a D-Bus message from another program
+  could exhaust memory, cause a panic or cut the connection).
 
 ## [1.0.0-alpha.11] - 2026-12-29
 
