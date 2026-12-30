@@ -2,6 +2,7 @@ name: Release
 
 # Tag-driven CI artifacts. Ad-hoc signing is the default and needs no Apple secrets.
 # Developer ID and notarization are opt-in; verify the artifact before labelling it.
+# A notarized build also updates the in-app update feed (docs/RELEASE_MACOS.md).
 on:
   push:
     tags: ['v*']
@@ -28,6 +29,7 @@ jobs:
       commit: ${{ steps.metadata.outputs.commit }}
       prerelease: ${{ steps.metadata.outputs.prerelease }}
       dmg: ${{ steps.bundle.outputs.dmg }}
+      updater: ${{ steps.bundle.outputs.updater }}
       signing: ${{ steps.verified.outputs.signing }}
       notarized: ${{ steps.verified.outputs.notarized }}
     env:
@@ -112,6 +114,9 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           umask 077
@@ -125,6 +130,14 @@ jobs:
           if [ -n "$APPLE_ID$APPLE_PASSWORD$APPLE_TEAM_ID" ]; then
             [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ] || {
               echo '::error::Configure all three notarization secrets or none.'; exit 1;
+            }
+            # A notarized release is offered to installed copies, so it needs both
+            # the key that signs updates and the release that holds the feed.
+            [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ] || {
+              echo '::error::A notarized release requires the updater signing key and its password.'; exit 1;
+            }
+            gh release view update-feed --repo "$GITHUB_REPOSITORY" >/dev/null || {
+              echo '::error::Create the update-feed release first; see docs/RELEASE_MACOS.md.'; exit 1;
             }
             echo 'notarize=true' >> "$GITHUB_OUTPUT"
           else
@@ -156,7 +169,12 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: bun run tauri build --target universal-apple-darwin -- --locked
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          NOTARIZE: ${{ steps.signing.outputs.notarize }}
+        run: |
+          bun run tauri build --target universal-apple-darwin \
+            --config "{\"bundle\":{\"createUpdaterArtifacts\":$NOTARIZE}}" -- --locked
 
       - name: Verify artifact signature and requested notarization
         id: verified
@@ -167,8 +185,24 @@ jobs:
             src-tauri/target/universal-apple-darwin/release/bundle/macos/Galeon.app \
             "$MACOS_SIGNING_MODE" "$NOTARIZE" >> "$GITHUB_OUTPUT"
 
+      # Updates replace the installed app with this archive, not with the DMG, so
+      # the copy inside it has to pass the same signature and notarization gate.
+      - name: Verify the update archive
+        if: steps.verified.outputs.notarized == 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+        run: |
+          set -euo pipefail
+          ARCHIVE=src-tauri/target/universal-apple-darwin/release/bundle/macos/Galeon.app.tar.gz
+          python3 scripts/verify-update-signature.py "$ARCHIVE.sig" "$TAG"
+          mkdir "$RUNNER_TEMP/update"
+          tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP/update"
+          bash scripts/verify-macos-release.sh "$RUNNER_TEMP/update/Galeon.app" developer-id true
+
       - name: Collect artifact and checksum
         id: bundle
+        env:
+          NOTARIZED: ${{ steps.verified.outputs.notarized }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -176,8 +210,16 @@ jobs:
           [ "${#files[@]}" -eq 1 ] || { echo '::error::Expected exactly one release DMG.'; exit 1; }
           mkdir -p out
           cp "${files[0]}" out/
-          (cd out && shasum -a 256 ./*.dmg > SHA256SUMS)
-          echo "dmg=$(basename "${files[0]}")" >> "$GITHUB_OUTPUT"
+          DMG="$(basename "${files[0]}")"
+          if [ "$NOTARIZED" = true ]; then
+            UPDATER="${DMG%.dmg}.app.tar.gz"
+            ARCHIVE=src-tauri/target/universal-apple-darwin/release/bundle/macos/Galeon.app.tar.gz
+            cp "$ARCHIVE" "out/$UPDATER"
+            cp "$ARCHIVE.sig" "out/$UPDATER.sig"
+            echo "updater=$UPDATER" >> "$GITHUB_OUTPUT"
+          fi
+          (cd out && shasum -a 256 ./*.dmg ./*.tar.gz > SHA256SUMS)
+          echo "dmg=$DMG" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -434,12 +476,16 @@ jobs:
       - name: Sign artifacts with Sigstore (keyless)
         env:
           DMG: ${{ needs.release-macos.outputs.dmg }}
+          UPDATER: ${{ needs.release-macos.outputs.updater }}
           SETUP: ${{ needs.release-windows.outputs.setup }}
           DEB: ${{ needs.release-linux.outputs.deb }}
           APPIMAGE: ${{ needs.release-linux.outputs.appimage }}
         run: |
           set -euo pipefail
           cosign sign-blob --yes --bundle "out/$DMG.sigstore.json" "out/$DMG"
+          if [ -n "$UPDATER" ]; then
+            cosign sign-blob --yes --bundle "out/$UPDATER.sigstore.json" "out/$UPDATER"
+          fi
           cosign sign-blob --yes --bundle "out-windows/$SETUP.sigstore.json" "out-windows/$SETUP"
           cosign sign-blob --yes --bundle "out-linux/$DEB.sigstore.json" "out-linux/$DEB"
           cosign sign-blob --yes --bundle "out-linux/$APPIMAGE.sigstore.json" "out-linux/$APPIMAGE"
@@ -472,6 +518,18 @@ jobs:
           else
             STATUS='**Developer ID signed, not notarized.** Gatekeeper may still block first launch.'
           fi
+          if [ "$NOTARIZED" = true ]; then
+            OPEN=(
+              '3. Open **Galeon** from Applications. macOS asks once to confirm an app from the internet.'
+              '4. Later versions install from inside the app: **Galeon → Check for Updates…**' ''
+            )
+          else
+            OPEN=(
+              '3. For an unnotarized build, try **right-click Galeon → Open** once. If macOS still blocks it, after the blocked attempt use **System Settings → Privacy & Security → Open Anyway**, only if you trust this download.'
+              '4. Later launches of this approved build normally use double-click. A new build may require approval again.' ''
+              'See [Apple’s guidance](https://support.apple.com/en-us/102445). Do not disable Gatekeeper or bypass a malware/damaged-app warning.' ''
+            )
+          fi
           BASE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           printf '%s\n' \
             "## Galeon $TAG" '' "$STATUS" '' \
@@ -479,9 +537,7 @@ jobs:
             '### Install (macOS)' '' \
             "1. Download \`$DMG\` below." \
             '2. Open the DMG and drag **Galeon** into **Applications**.' \
-            '3. For an unnotarized build, try **right-click Galeon → Open** once. If macOS still blocks it, after the blocked attempt use **System Settings → Privacy & Security → Open Anyway**, only if you trust this download.' \
-            '4. Later launches of this approved build normally use double-click. A new build may require approval again.' '' \
-            'See [Apple’s guidance](https://support.apple.com/en-us/102445). Do not disable Gatekeeper or bypass a malware/damaged-app warning.' '' \
+            "${OPEN[@]}" \
             '### Install (Windows)' '' \
             "1. Download \`$SETUP\` below and run it." \
             '2. The installer is **unsigned**; Windows SmartScreen may warn. Choose **More info → Run anyway** only if you trust this download.' '' \
@@ -506,4 +562,36 @@ jobs:
           else
             gh release create "$TAG" out/* out-windows/* out-linux/* --verify-tag --title "Galeon $TAG" \
               --notes-file notes.md --prerelease="$PRERELEASE" "${args[@]}"
+          fi
+
+      # Last on purpose: installed copies offer this release as soon as the feed
+      # names it. Each feed follows the newest release of its kind, so rebuilding
+      # an old tag never points anyone back at it. The file names are baked into
+      # shipped builds (src-tauri/src/app_update.rs).
+      - name: Point the in-app update feed at this release
+        if: needs.release-macos.outputs.notarized == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release-macos.outputs.tag }}
+          UPDATER: ${{ needs.release-macos.outputs.updater }}
+        run: |
+          set -euo pipefail
+          newest() {
+            gh release list --exclude-drafts --limit 100 --json tagName,publishedAt,isPrerelease \
+              --jq "map(select((.tagName | startswith(\"v\")) and ($1))) | max_by(.publishedAt).tagName"
+          }
+          jq -n --arg version "${TAG#v}" \
+            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$UPDATER" \
+            --rawfile signature "out/$UPDATER.sig" \
+            '{url: $url, signature: ($signature | rtrimstr("\n"))} as $universal
+              | {version: $version, pub_date: (now | todate),
+                 platforms: {"darwin-aarch64": $universal, "darwin-x86_64": $universal}}' > feed.json
+          feeds=()
+          if [ "$(newest true)" = "$TAG" ]; then cp feed.json prerelease.json; feeds+=(prerelease.json); fi
+          if [ "$(newest '.isPrerelease | not')" = "$TAG" ]; then cp feed.json stable.json; feeds+=(stable.json); fi
+          if [ "${#feeds[@]}" -eq 0 ]; then
+            echo "::notice::$TAG is not the newest release; the update feed is unchanged."
+          else
+            gh release upload update-feed "${feeds[@]}" --clobber
           fi

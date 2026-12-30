@@ -3,18 +3,14 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { X, Lock, Shield, Info, RotateCcw, Key, Sun, Moon, Monitor } from 'lucide-react';
 import { THEME_LABELS, THEME_MODES, type ThemeMode } from '../theme';
+import type { AppMetadata } from '../types';
+import type { AppUpdate } from '../hooks/useAppUpdate';
+import { UpdateSettings } from './AppUpdate';
 
 export interface AppSettings {
   onboardingComplete: boolean;
   createdAtMs: number;
   updatedAtMs: number;
-}
-
-export interface AppMetadata {
-  productName: string;
-  version: string;
-  identifier: string;
-  platform: string;
 }
 
 export interface CredentialUnlockStatus {
@@ -34,9 +30,10 @@ interface SettingsPanelProps {
   onShowOnboarding: () => void;
   themeMode: ThemeMode;
   onThemeModeChange: (mode: ThemeMode) => void;
+  updates: AppUpdate;
 }
 
-export function SettingsPanel({ open, onClose, onShowOnboarding, themeMode, onThemeModeChange }: SettingsPanelProps) {
+export function SettingsPanel({ open, onClose, onShowOnboarding, themeMode, onThemeModeChange, updates }: SettingsPanelProps) {
   const [metadata, setMetadata] = useState<AppMetadata | null>(null);
   const [credentialStatus, setCredentialStatus] = useState<CredentialUnlockStatus | null>(null);
   const [locking, setLocking] = useState(false);
@@ -156,6 +153,8 @@ export function SettingsPanel({ open, onClose, onShowOnboarding, themeMode, onTh
             )}
           </section>
 
+          {updates.supported && <UpdateSettings updates={updates} />}
+
           {/* Privacy */}
           <section className="p-4 rounded-lg bg-zinc-950/50 border border-zinc-800">
             <div className="flex items-center gap-2 mb-2">
@@ -164,7 +163,7 @@ export function SettingsPanel({ open, onClose, onShowOnboarding, themeMode, onTh
             </div>
             <p className="text-sm text-zinc-400 leading-relaxed">
               No tracking. No telemetry. No crash reports sent. Galeon connects only to storage
-              locations you configure.
+              locations you configure{updates.supported && ', and to GitHub for updates'}.
             </p>
           </section>
 

@@ -25,6 +25,8 @@ import { usePresignHistory } from './hooks/usePresignHistory';
 import { nextThemeMode, THEME_LABELS } from './theme';
 import { useLayoutPreferences } from './hooks/useLayoutPreferences';
 import { disconnectNeedsConfirm } from './disconnectGuard';
+import { useAppUpdate } from './hooks/useAppUpdate';
+import { UpdateNotice } from './components/AppUpdate';
 
 import type {
   AppSettings,
@@ -109,6 +111,7 @@ function App() {
     setThemeMode,
     applyLoadedSettings,
   } = useLayoutPreferences();
+  const updates = useAppUpdate();
   const localPaneCmdsRef = useRef<{ refresh: () => void; newFolder: () => void } | null>(null);
 
   useEffect(() => {
@@ -136,6 +139,10 @@ function App() {
       switch (name) {
         case 'menu://preferences':
           setSettingsOpen(true);
+          return;
+        case 'menu://check-for-updates':
+          setSettingsOpen(true);
+          updates.check();
           return;
         case 'menu://keyboard-shortcuts':
           setShortcutsOpen(true);
@@ -171,6 +178,7 @@ function App() {
 
     const events = [
       'menu://preferences',
+      'menu://check-for-updates',
       'menu://keyboard-shortcuts',
       'menu://command-palette',
       'menu://toggle-local-pane',
@@ -744,7 +752,9 @@ function App() {
           onShowOnboarding={handleShowOnboardingAgain}
           themeMode={themeMode}
           onThemeModeChange={setThemeMode}
+          updates={updates}
         />
+        <UpdateNotice updates={updates} />
         <ShortcutsDialog
           open={shortcutsOpen}
           onClose={() => setShortcutsOpen(false)}
@@ -928,7 +938,10 @@ function App() {
         onShowOnboarding={handleShowOnboardingAgain}
         themeMode={themeMode}
         onThemeModeChange={setThemeMode}
+        updates={updates}
       />
+
+      <UpdateNotice updates={updates} />
 
       <ShortcutsDialog
         open={shortcutsOpen}

@@ -1,4 +1,5 @@
 """Release-policy regressions; no Apple keychains, network, or real signing needed."""
+import base64
 import importlib.util
 import json
 import os
@@ -12,9 +13,30 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("release_metadata", ROOT / "scripts/release-metadata.py")
-METADATA = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(METADATA)
+
+
+def load_script(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ROOT / f"scripts/{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+METADATA = load_script("release-metadata")
+UPDATE_SIGNATURE = load_script("verify-update-signature")
+WORKFLOW = ROOT / ".github/workflows/release.yml"
+
+
+def step_script(name):
+    """The shell of the first release.yml step whose name starts with `name`."""
+    workflow = WORKFLOW.read_text()
+    start = workflow.index("        run: |\n", workflow.index(f"      - name: {name}")) + len("        run: |\n")
+    lines = []
+    for line in workflow[start:].splitlines():
+        if line and not line.startswith("          "):
+            break
+        lines.append(line[10:])
+    return "\n".join(lines)
 
 
 class MetadataTests(unittest.TestCase):
@@ -114,7 +136,7 @@ class SigningTests(unittest.TestCase):
 
 class ProvenanceTests(unittest.TestCase):
     def test_linux_install_notes_keep_filenames_inside_code_spans(self):
-        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        workflow = WORKFLOW.read_text()
         self.assertIn("### Install (Linux)", workflow)
         self.assertIn("release-linux", workflow)
         # Nested `./`$DEB`` closed the code span before the filename and shipped
@@ -127,15 +149,9 @@ class ProvenanceTests(unittest.TestCase):
         self.assertIn("APPIMAGE_EXTRACT_AND_RUN", workflow)
 
     def test_release_ref_guard(self):
-        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        workflow = WORKFLOW.read_text()
         guard_start = workflow.index("      - name: Require an annotated tag on main")
-        run_start = workflow.index("        run: |\n", guard_start) + len("        run: |\n")
-        lines = []
-        for line in workflow[run_start:].splitlines():
-            if line and not line.startswith("          "):
-                break
-            lines.append(line[10:])
-        guard = "\n".join(lines)
+        guard = step_script("Require an annotated tag on main")
         self.assertLess(guard_start, workflow.index("run: python3 scripts/release-metadata.py"))
         self.assertIn("persist-credentials: false", workflow)
         with tempfile.TemporaryDirectory() as directory:
@@ -155,6 +171,111 @@ esac
                 with self.subTest(override=override):
                     result = subprocess.run(["bash", "-c", guard], env={**base_env, **override}, capture_output=True, text=True, timeout=5)
                     self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
+
+
+class UpdateSignatureTests(unittest.TestCase):
+    @staticmethod
+    def minisign(key_id, *extra):
+        body = base64.b64encode(b"Ed" + key_id + bytes(32)).decode()
+        return base64.b64encode("\n".join(["untrusted comment: test", body, *extra]).encode()).decode()
+
+    def signature(self, key_id=b"A" * 8, version="1.0.0-alpha.12"):
+        return self.minisign(key_id, f"trusted comment: timestamp:1\tfile:Galeon.app.tar.gz\tversion:{version}", "c2ln")
+
+    def test_matching_key_and_version_are_accepted(self):
+        UPDATE_SIGNATURE.verify(self.signature() + "\n", self.minisign(b"A" * 8), "v1.0.0-alpha.12")
+
+    def test_a_key_installed_copies_do_not_know_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            UPDATE_SIGNATURE.verify(self.signature(b"B" * 8), self.minisign(b"A" * 8), "v1.0.0-alpha.12")
+
+    def test_a_signature_for_another_version_is_rejected(self):
+        for version in ("1.0.0-alpha.1", "1.0.0-alpha.123"):
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, "not signed for"):
+                UPDATE_SIGNATURE.verify(self.signature(version=version), self.minisign(b"A" * 8), "v1.0.0-alpha.12")
+
+
+class UpdateFeedTests(unittest.TestCase):
+    """Installed copies act on the feed unattended, so pin down who gets offered what."""
+
+    RELEASES = [
+        {"tagName": "update-feed", "publishedAt": "2027-09-09T00:00:00Z", "isPrerelease": True},
+        {"tagName": "v1.1.0-alpha.1", "publishedAt": "2027-03-01T00:00:00Z", "isPrerelease": True},
+        {"tagName": "v1.0.0", "publishedAt": "2027-02-01T00:00:00Z", "isPrerelease": False},
+        {"tagName": "v1.0.0-rc.1", "publishedAt": "2027-01-01T00:00:00Z", "isPrerelease": True},
+    ]
+
+    def publish(self, tag, releases=None):
+        """Run the real workflow step against a fake `gh`; return the uploaded feeds."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "bin").mkdir()
+            (root / "out").mkdir()
+            (root / "uploaded").mkdir()
+            (root / "releases.json").write_text(json.dumps(self.RELEASES if releases is None else releases))
+            (root / "out/Galeon.app.tar.gz.sig").write_text("c2lnbmF0dXJl\n")
+            gh = root / "bin/gh"
+            gh.write_text('''#!/bin/bash
+case "$1 $2" in
+  "release list")
+    while [ "$1" != --jq ]; do shift; done
+    exec jq -r "$2" releases.json ;;
+  "release upload")
+    [ "$3" = update-feed ] || exit 98
+    shift 3
+    for file in "$@"; do [ "$file" = --clobber ] || cp "$file" uploaded/; done ;;
+  *) exit 99 ;;
+esac
+''')
+            gh.chmod(0o700)
+            env = {**os.environ, "PATH": f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}",
+                   "TAG": tag, "UPDATER": "Galeon.app.tar.gz",
+                   "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "example/galeon"}
+            result = subprocess.run(["bash", "-c", step_script("Point the in-app update feed")],
+                                    cwd=root, env=env, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return {path.name: json.loads(path.read_text()) for path in (root / "uploaded").iterdir()}
+
+    def test_a_new_prerelease_is_not_offered_to_stable_builds(self):
+        self.assertEqual(set(self.publish("v1.1.0-alpha.1")), {"prerelease.json"})
+
+    def test_a_new_stable_release_is_offered_to_everyone(self):
+        self.assertEqual(set(self.publish("v1.0.0", self.RELEASES[2:])), {"prerelease.json", "stable.json"})
+
+    def test_rebuilding_the_current_stable_release_refreshes_only_its_own_feed(self):
+        # A rebuild re-signs the archive, so the feed that names it must follow.
+        self.assertEqual(set(self.publish("v1.0.0")), {"stable.json"})
+
+    def test_rebuilding_an_old_release_leaves_the_feeds_alone(self):
+        self.assertEqual(self.publish("v1.0.0-rc.1"), {})
+
+    def test_the_first_prerelease_does_not_need_a_stable_one(self):
+        self.assertEqual(set(self.publish("v1.0.0-rc.1", self.RELEASES[3:])), {"prerelease.json"})
+
+    def test_feed_contents_serve_both_mac_architectures(self):
+        feed = self.publish("v1.1.0-alpha.1")["prerelease.json"]
+        entry = {"url": "https://github.com/example/galeon/releases/download/v1.1.0-alpha.1/Galeon.app.tar.gz",
+                 "signature": "c2lnbmF0dXJl"}
+        self.assertEqual(feed["version"], "1.1.0-alpha.1")
+        self.assertEqual(feed["platforms"], {"darwin-aarch64": entry, "darwin-x86_64": entry})
+
+    def test_only_notarized_builds_reach_the_feed(self):
+        step = WORKFLOW.read_text().split("      - name: Point the in-app update feed")[1]
+        self.assertIn("if: needs.release-macos.outputs.notarized == 'true'", step.split("run: |")[0])
+
+    def test_the_app_reads_the_feeds_the_workflow_writes(self):
+        source = (ROOT / "src-tauri/src/app_update.rs").read_text()
+        for feed in ("stable.json", "prerelease.json"):
+            self.assertIn(f"https://github.com/fiztoz/galeon/releases/download/update-feed/{feed}", source)
+        updater = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text())["plugins"]["updater"]
+        self.assertTrue(updater["pubkey"])
+        self.assertIs(updater["requireSignedVersion"], True)
+
+    def test_the_updater_shares_the_app_https_stack(self):
+        # The updater enables no TLS feature itself (see Cargo.toml). With a second
+        # reqwest in the tree it would have no HTTPS, and updates would stop working.
+        lock = (ROOT / "src-tauri/Cargo.lock").read_text()
+        self.assertEqual(lock.count('\nname = "reqwest"\n'), 1)
 
 
 @unittest.skipUnless(platform.system() == "Darwin", "real ad-hoc signing is macOS-only")
