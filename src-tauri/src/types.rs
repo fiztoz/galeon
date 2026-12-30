@@ -173,6 +173,9 @@ pub struct AppSettings {
     /// `"system"` | `"dark"` | `"light"`. `None` (or an unknown value) means
     /// system, so the field can never put the app into an unrenderable state.
     pub theme: Option<String>,
+    /// Turns off the daily update check. Stored as the opt-out so settings files
+    /// written before it existed keep the default, which is on.
+    pub update_checks_disabled: bool,
     pub created_at_ms: u64,
     pub updated_at_ms: u64,
 }
@@ -184,6 +187,8 @@ pub struct AppMetadata {
     pub version: String,
     pub identifier: String,
     pub platform: String,
+    /// Whether this build can update itself; the UI hides updates otherwise.
+    pub updates_supported: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]

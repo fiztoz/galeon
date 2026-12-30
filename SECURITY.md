@@ -30,15 +30,26 @@ MinIO). It is off by default, is forced **off** when a profile is imported, and 
 be re-enabled deliberately by the user. Treat it as a lab escape hatch, not a
 setting to live with.
 
+## Updates
+
+An update is installed only if it is signed with Galeon's updater key, whose public
+half is compiled into the app, and only if the signature names the same version the
+feed announced. A tampered feed can therefore neither supply its own build nor pass
+off an older release as a new one. The key is separate from the Apple certificate,
+and CI offers only notarized builds.
+
 ## What is not in scope
 
-- No telemetry, analytics, crash reporting, or usage tracking, and no update feed
-  or account system. **A launch makes no third-party network request at all:** the
-  three UI fonts are vendored in `public/fonts/` under their own OFL licenses, and
-  the Content-Security-Policy allows no external host. Verified by replaying the
-  shipped CSP against the built output and counting outbound requests: zero.
-  Everything that leaves the machine is a request you initiated, to an endpoint you
-  configured.
+- No telemetry, analytics, crash reporting, usage tracking, or account system.
+- **One request is made without you asking: the macOS update check.** At launch and
+  then once a day, the macOS build downloads a small JSON file from this repository's
+  GitHub releases. It sends no identifier and nothing about you or your storage;
+  GitHub sees your IP address, as with any download. It is skipped on first launch,
+  and **Settings → Updates** turns it off. Windows and Linux builds never check.
+- Everything else that leaves the machine is a request you initiated, to an endpoint
+  you configured. The web view itself reaches no external host: the three UI fonts are
+  vendored in `public/fonts/` under their own OFL licenses, and the
+  Content-Security-Policy allows none.
 - Galeon is not a sandbox. It is a normal user-level desktop app: anything with your
   user permissions can read what you can read. It does not defend against a machine
   that is already compromised.

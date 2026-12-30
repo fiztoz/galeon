@@ -3,13 +3,15 @@
 **CI builds releases from `v*` tags. Ad-hoc signing is the default.** No Apple
 account, certificate, or notarization secrets are required for this mode. Public
 source and downloadable releases do not require a paid Apple developer account.
-There is no auto-update feed; users download and replace the app manually.
+With Developer ID and notarization configured, a release also reaches installed
+copies through [in-app updates](#in-app-updates).
 
 ## Install a downloaded release
 
 1. Download the `.dmg` from [Releases](https://github.com/fiztoz/galeon/releases).
 2. Open it and drag **Galeon** into **Applications**.
-3. For an unnotarized build, try **right-click Galeon → Open** once. If macOS still
+3. Open Galeon. A **notarized** build asks for one confirmation and nothing else.
+   For an unnotarized build, try **right-click Galeon → Open** once. If macOS still
    blocks it, after the blocked attempt use **System Settings → Privacy & Security
    → Open Anyway**, only if you trust the download. Managed Macs may forbid this.
 4. Later launches of that approved build normally use double-click. A replacement
@@ -45,7 +47,7 @@ Gatekeeper or bypass a malware/damaged-app warning. See
 5. CI verifies the macOS app's signature, publishes every artifact plus one
    `SHA256SUMS`, and records the **checked-out commit**, not the workflow dispatch
    commit. Alpha/beta/RC tags become GitHub prereleases and do not replace the
-   latest stable release.
+   latest stable release. A notarized build then updates the in-app update feed.
 6. Test the downloaded installer on a clean Mac. CI signature verification is not
    a substitute for testing Gatekeeper and the first-connect experience.
 
@@ -65,7 +67,7 @@ gh variable set MACOS_SIGNING_MODE --body adhoc
 |---|---|---|
 | `adhoc` (also the unset default) | None; CI sets `APPLE_SIGNING_IDENTITY=-` | Ad-hoc signed, not notarized |
 | `developer-id` | Developer ID certificate, password, and signing identity | Developer ID signed, not notarized |
-| `developer-id` with all notarization secrets | Same plus Apple ID, app-specific password, and Team ID | Developer ID signed and notarized, only after validation |
+| `developer-id` with all notarization secrets | Same plus Apple ID, app-specific password, Team ID, the updater key, and the `update-feed` release | Developer ID signed and notarized, only after validation; offered to installed copies |
 
 Ad-hoc mode does not read Apple secrets or create a signing keychain. Developer ID
 mode rejects incomplete signing configuration instead of silently falling back.
@@ -84,12 +86,77 @@ Configure these as **GitHub Actions secrets**, never in tracked files or logs:
 | `APPLE_ID` | Apple account used for notarization |
 | `APPLE_PASSWORD` | App-specific password for that account |
 | `APPLE_TEAM_ID` | Developer Team ID |
+| `TAURI_SIGNING_PRIVATE_KEY` | Private key that signs in-app updates |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Password protecting that key |
 
-The first three are required in `developer-id` mode. The last three are optional
-**as a group**: configure all or none. Tauri submits and staples when configured;
-CI checks the stapled ticket and Gatekeeper assessment before claiming notarization.
-Only then switch `MACOS_SIGNING_MODE` to `developer-id`. Do not paste secrets into
-CLI command arguments or commit exported certificates.
+The first three are required in `developer-id` mode. The three notarization secrets
+(`APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`) are optional **as a group**: configure
+all or none. With them, both updater secrets are required too. Tauri submits and
+staples when configured; CI checks the stapled ticket and Gatekeeper assessment before
+claiming notarization. Do not paste secrets into CLI command arguments or commit
+exported certificates.
+
+One-time setup, in a terminal at the repository root. `gh secret set NAME` prompts for
+the value, so nothing secret lands in shell history:
+
+1. In **Keychain Access → login → My Certificates**, right-click the
+   **Developer ID Application** certificate, choose **Export**, and save it as a `.p12`
+   with a strong password. The certificate must unfold to show its private key.
+2. Upload it, then delete the file:
+
+   ```sh
+   base64 -i DeveloperID.p12 | gh secret set APPLE_CERTIFICATE
+   gh secret set APPLE_CERTIFICATE_PASSWORD
+   gh secret set APPLE_SIGNING_IDENTITY   # "Developer ID Application: … (TEAMID)", from: security find-identity -v -p codesigning
+   rm DeveloperID.p12
+   ```
+
+3. Create an app-specific password at [account.apple.com](https://account.apple.com)
+   → **Sign-In and Security**, then:
+
+   ```sh
+   gh secret set APPLE_ID
+   gh secret set APPLE_PASSWORD           # the app-specific password, not the account's
+   gh secret set APPLE_TEAM_ID
+   ```
+
+4. Upload the updater key and create the release that holds the feed:
+
+   ```sh
+   gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/galeon-updater.key
+   gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+   gh release create update-feed --prerelease --latest=false --title 'Update feed' \
+     --notes 'Read by the Galeon app to find new versions. Download Galeon from the v* releases instead.'
+   ```
+
+5. Switch the mode: `gh variable set MACOS_SIGNING_MODE --body developer-id`.
+
+Apple can take hours to notarize the first submission from a new account; later ones
+usually take minutes. If the first run times out, re-run its failed jobs.
+
+## In-app updates
+
+macOS only. The app reads one of two JSON files from the fixed `update-feed` release:
+
+| File | Read by | Points at |
+|---|---|---|
+| `prerelease.json` | alpha / beta / RC builds | The newest release of any kind |
+| `stable.json` | stable builds | The newest stable release |
+
+The release workflow rewrites them as its last step, and only for a notarized build.
+Rebuilding an older tag leaves them alone. GitHub's `releases/latest` URL is not used
+because it skips prereleases.
+
+- **Back up the updater key and its password** somewhere other than this machine and
+  GitHub, which never shows a secret again. The matching public key is
+  `plugins.updater.pubkey` in `tauri.conf.json`. If the private key is lost, installed
+  copies reject every later release and each user has to download the app by hand once.
+- **To withdraw a bad release, publish a fixed one with a higher version.** The updater
+  never installs a lower version. To stop new installs meanwhile, delete the file from
+  the feed: `gh release delete-asset update-feed prerelease.json`.
+- The feed URLs are compiled into the app. Keep the `update-feed` release, its file
+  names, and the repository path.
+- Copies without an updater (1.0.0-alpha.11 and earlier) need one manual download.
 
 ## GitHub repository safeguards
 

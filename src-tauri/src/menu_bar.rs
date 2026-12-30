@@ -13,6 +13,9 @@ use tauri::{
 pub const PREFERENCES_ID: &str = "preferences";
 pub const PREFERENCES_EVENT: &str = "menu://preferences";
 
+pub const CHECK_FOR_UPDATES_ID: &str = "check-for-updates";
+pub const CHECK_FOR_UPDATES_EVENT: &str = "menu://check-for-updates";
+
 pub const UPLOAD_ID: &str = "upload";
 pub const UPLOAD_EVENT: &str = "menu://upload";
 
@@ -49,6 +52,16 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 
     let preferences =
         MenuItem::with_id(app, PREFERENCES_ID, "Settings…", true, Some("CmdOrCtrl+,"))?;
+
+    // Only macOS builds update themselves (`app_update`).
+    #[cfg(target_os = "macos")]
+    let check_for_updates = MenuItem::with_id(
+        app,
+        CHECK_FOR_UPDATES_ID,
+        "Check for Updates…",
+        true,
+        None::<&str>,
+    )?;
 
     let upload = MenuItem::with_id(app, UPLOAD_ID, "Upload…", true, Some("CmdOrCtrl+Shift+U"))?;
     let new_folder = MenuItem::with_id(
@@ -94,6 +107,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         true,
         &[
             &PredefinedMenuItem::about(app, Some("About Galeon"), Some(about))?,
+            &check_for_updates,
             &PredefinedMenuItem::separator(app)?,
             &preferences,
             &PredefinedMenuItem::separator(app)?,
@@ -211,6 +225,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     app.on_menu_event(|app, event| {
         let event_name = match event.id().as_ref() {
             PREFERENCES_ID => PREFERENCES_EVENT,
+            CHECK_FOR_UPDATES_ID => CHECK_FOR_UPDATES_EVENT,
             UPLOAD_ID => UPLOAD_EVENT,
             NEW_FOLDER_ID => NEW_FOLDER_EVENT,
             DISCONNECT_ID => DISCONNECT_EVENT,
@@ -235,6 +250,7 @@ mod tests {
     fn menu_events_are_unique() {
         let events = [
             PREFERENCES_EVENT,
+            CHECK_FOR_UPDATES_EVENT,
             UPLOAD_EVENT,
             NEW_FOLDER_EVENT,
             DISCONNECT_EVENT,

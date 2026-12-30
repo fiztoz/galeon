@@ -30,6 +30,7 @@ Product intent lives in [`docs/DIRECTION.md`](docs/DIRECTION.md). UI tokens and 
 | Profile → live session (all protocols; shared by `connect_storage` and MCP) | `src-tauri/src/session_open.rs` |
 | Object size + head read (preview, MCP `read_file`) | `src-tauri/src/object_read.rs` |
 | Read-only MCP server (`galeon mcp`, stdio JSON-RPC, tools) | `src-tauri/src/mcp/` |
+| In-app updates, macOS only (feed URLs, check, install) | `src-tauri/src/app_update.rs`, `src/hooks/useAppUpdate.ts`, `src/components/AppUpdate.tsx` |
 | S3 metadata (AWS SDK) | `src-tauri/src/s3_metadata.rs` |
 | Credentials / keyring / cache | `src-tauri/src/credentials.rs` |
 | **Tauri command layer** (thin) | `src-tauri/src/commands/<feature>.rs` |
@@ -254,9 +255,11 @@ pasting a file somewhere; tag it and let CI produce the artifact.
   documented signing secrets, with all-or-none notarization credentials. CI
   verifies the artifact, not just secret presence, before labelling its status.
   Never describe an ad-hoc signature as a verified developer identity.
-- **Auto-update is deliberately not implemented.** It needs a trusted signing
-  story plus a feed; the feed is also where a hobby project becomes an
-  availability obligation. Releases are manual download until someone owns that.
+- **In-app updates are macOS-only and need a notarized release.** The app reads a
+  static JSON feed from the fixed `update-feed` GitHub release; CI rewrites it
+  after publishing a notarized build, and never for an ad-hoc one. The feed URLs
+  and the updater public key are compiled into every installed copy, so changing
+  either strands existing users. Windows and Linux stay manual downloads.
 - "Allow once" on one machine does **not** make every future build frictionless
   under local-only signing.
 
@@ -271,7 +274,7 @@ directory, and land it a release before the rename.
 
 ### Agent defaults
 
-1. **Do not** add auto-update, an update feed, or a GitHub-token update client unless asked.
+1. **Do not** add a second update channel, an update server, or a GitHub-token update client unless asked. The update check stays the only request Galeon makes on its own, and Settings must be able to turn it off.
 2. **Do not** treat Apple Developer Program enrollment as a blocker for publishing — document it, don't invent unsigned workarounds as permanent behavior.
 3. **Do not** tell users to run Terminal or disable Gatekeeper as the normal path.
 4. Release-facing copy: download the `.dmg` from Releases → drag to Applications → **right-click → Open** for unnotarized builds. If still blocked, point to the per-app **Privacy & Security → Open Anyway** flow in `RELEASE_MACOS.md`, never disabling Gatekeeper. A new build may require approval again.
