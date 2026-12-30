@@ -44,7 +44,7 @@ Gatekeeper or bypass a malware/damaged-app warning. See
 4. `.github/workflows/release.yml` checks out that exact tag, validates all three
    versions, runs unit/frontend/tooling tests, and builds a universal macOS DMG
    plus the Windows NSIS installer and Linux `.deb` / AppImage.
-5. CI verifies the macOS app's signature, publishes every artifact plus one
+5. CI verifies the macOS app's signature and the DMG's window layout, publishes every artifact plus one
    `SHA256SUMS`, and records the **checked-out commit**, not the workflow dispatch
    commit. Alpha/beta/RC tags become GitHub prereleases and do not replace the
    latest stable release. A notarized build then updates the in-app update feed.
@@ -92,8 +92,8 @@ Configure these as **GitHub Actions secrets**, never in tracked files or logs:
 The first three are required in `developer-id` mode. The three notarization secrets
 (`APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`) are optional **as a group**: configure
 all or none. With them, both updater secrets are required too. Tauri submits and
-staples when configured; CI checks the stapled ticket and Gatekeeper assessment before
-claiming notarization. Do not paste secrets into CLI command arguments or commit
+staples the app, and a separate step does the same for the DMG around it. CI checks the
+stapled ticket and Gatekeeper assessment of both before claiming notarization. Do not paste secrets into CLI command arguments or commit
 exported certificates.
 
 One-time setup, in a terminal at the repository root. `gh secret set NAME` prompts for
@@ -210,7 +210,9 @@ Both scripts default to ad-hoc signing, install from the lockfile, validate vers
 alignment, and do not modify your keychain. An explicitly supplied signing identity
 can override the local default. Public artifacts still come from tag-driven CI.
 
-Output: `src-tauri/target/<target>/release/bundle/dmg/`.
+Output: `src-tauri/target/<target>/release/bundle/dmg/`. Laying out the DMG window
+drives Finder, so a window opens for a few seconds and macOS may ask to allow it. The
+artwork is described in [BRANDING.md](../branding/BRANDING.md#installer-window).
 For an ad-hoc Apple Silicon build, verify it without accessing a keychain:
 
 ```sh

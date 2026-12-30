@@ -7,6 +7,7 @@ from pathlib import Path
 import platform
 import plistlib
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -132,6 +133,65 @@ class SigningTests(unittest.TestCase):
         result = self.verify("developer-id", MOCK_SIGNATURE="Authority=Developer ID Application: Example (EXAMPLE)", STAPLER_EXIT="99")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "signing=developer-id\nnotarized=false\n")
+
+
+class DmgTests(unittest.TestCase):
+    CONTENTS = ("Galeon.app", "Applications", ".background/background.png", ".DS_Store")
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        (self.root / "bin").mkdir()
+        mocks = {
+            # `hdiutil attach DMG … -mountpoint DIR -quiet` copies the fixture volume.
+            "hdiutil": '#!/bin/sh\n[ "$1" = attach ] && cp -R "$VOLUME/." "$7/"\n'
+                       '[ "$1" = detach ] && find "$2" -mindepth 1 -delete\nexit 0\n',
+            "xcrun": '#!/bin/sh\nexit "${STAPLER_EXIT:-0}"\n',
+            "spctl": '#!/bin/sh\nexit "${ASSESS_EXIT:-0}"\n',
+        }
+        for name, content in mocks.items():
+            path = self.root / "bin" / name
+            path.write_text(content)
+            path.chmod(0o700)
+
+    def verify(self, notarized="false", missing=None, **overrides):
+        volume = Path(tempfile.mkdtemp(dir=self.root))
+        for item in self.CONTENTS:
+            if item != missing:
+                (volume / item).parent.mkdir(exist_ok=True)
+                (volume / item).touch()
+        env = {**os.environ, "PATH": f"{self.root / 'bin'}{os.pathsep}{os.environ['PATH']}",
+               "VOLUME": str(volume), **overrides}
+        return subprocess.run(
+            ["bash", str(ROOT / "scripts/verify-dmg.sh"), "Fixture.dmg", notarized],
+            env=env, capture_output=True, text=True, timeout=5,
+        )
+
+    def test_a_dmg_without_its_window_layout_is_refused(self):
+        result = self.verify()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for item in self.CONTENTS:
+            with self.subTest(missing=item):
+                result = self.verify(missing=item)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(item, result.stderr)
+
+    def test_a_notarized_release_needs_a_notarized_dmg(self):
+        self.assertEqual(self.verify("true").returncode, 0)
+        for override in [{"STAPLER_EXIT": "1"}, {"ASSESS_EXIT": "1"}]:
+            with self.subTest(override=override):
+                self.assertNotEqual(self.verify("true", **override).returncode, 0)
+                self.assertEqual(self.verify("false", **override).returncode, 0)
+
+    def test_the_background_is_a_retina_image_of_the_window(self):
+        config = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text())["bundle"]["macOS"]["dmg"]
+        png = (ROOT / "src-tauri" / config["background"]).read_bytes()
+        size = config["windowSize"]
+        self.assertEqual(struct.unpack(">II", png[16:24]), (size["width"] * 2, size["height"] * 2))
+        # 144 dpi (5669 px/m) makes Finder draw it at half size, sharp on Retina.
+        density = png.index(b"pHYs") + 4
+        self.assertEqual(struct.unpack(">IIB", png[density:density + 9]), (5669, 5669, 1))
 
 
 class ProvenanceTests(unittest.TestCase):

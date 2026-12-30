@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="400" viewBox="0 0 660 400">
+  <!--
+    Background of the macOS installer window. Finder draws the two icons on top of
+    it (128 pt, centred at 180,190 and 480,190; see bundle.macOS.dmg in
+    tauri.conf.json) and their names just below. Over a picture it writes them in
+    black, in dark mode too (seen on macOS 15 and 26). The water behind the names,
+    #107F9E, keeps black and white both above 4.5:1, so do not darken it. The window's title bar hides
+    the last 30 pt or so. Export: branding/BRANDING.md, "Installer window".
+  -->
+  <defs>
+    <style>
+      @font-face {
+        font-family: "Space Grotesk";
+        src: url("../../public/fonts/space-grotesk-latin.woff2");
+        font-weight: 300 700;
+      }
+      text { font-family: "Space Grotesk"; text-anchor: middle; fill: #F8FAFC; }
+    </style>
+    <linearGradient id="water" x1="0" y1="228" x2="0" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0.4" stop-color="#107F9E"/>
+      <stop offset="1" stop-color="#0D4A62"/>
+    </linearGradient>
+  </defs>
+  <rect width="660" height="400" fill="#0C2233"/>
+  <rect y="228" width="660" height="172" fill="url(#water)"/>
+  <rect y="228" width="660" height="1.5" fill="#2DD4BF"/>
+  <text x="330" y="72" font-size="26" font-weight="600" letter-spacing="0.3">Drag Galeon into Applications</text>
+  <!-- The mark's gale strokes; the middle one flies its pennant towards the folder. -->
+  <g stroke="#F5A524" stroke-width="6" stroke-linecap="round">
+    <path d="M282 164H334"/>
+    <path d="M268 184H362"/>
+    <path d="M288 204H328"/>
+  </g>
+  <path d="M360 172L386 184L360 196Z" fill="#F5A524" stroke="#F5A524" stroke-width="3" stroke-linejoin="round"/>
+  <text x="330" y="342" font-size="14" font-weight="500" letter-spacing="0.6">Sail your cloud.</text>
+</svg>
