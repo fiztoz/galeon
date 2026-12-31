@@ -1234,8 +1234,12 @@ fn test_app_settings_parses_legacy_file_without_dual_pane_fields() {
 
 #[test]
 fn test_app_metadata() {
-    let meta = get_app_metadata();
+    let meta = get_app_metadata(tauri::test::mock_app().handle().clone());
     assert_eq!(meta.product_name, "Galeon");
     assert_eq!(meta.identifier, "com.fizto.galeon");
     assert!(!meta.version.is_empty());
+    assert!(
+        !meta.updates_supported,
+        "a dev build has nothing to replace"
+    );
 }

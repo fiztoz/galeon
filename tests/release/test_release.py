@@ -265,15 +265,18 @@ class UpdateFeedTests(unittest.TestCase):
         {"tagName": "v1.0.0-rc.1", "publishedAt": "2027-01-01T00:00:00Z", "isPrerelease": True},
     ]
 
+    PACKAGES = {"out": "Galeon.app.tar.gz", "out-windows": "Galeon-setup.exe", "out-linux": "Galeon.AppImage"}
+
     def publish(self, tag, releases=None):
         """Run the real workflow step against a fake `gh`; return the uploaded feeds."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "bin").mkdir()
-            (root / "out").mkdir()
             (root / "uploaded").mkdir()
             (root / "releases.json").write_text(json.dumps(self.RELEASES if releases is None else releases))
-            (root / "out/Galeon.app.tar.gz.sig").write_text("c2lnbmF0dXJl\n")
+            for folder, package in self.PACKAGES.items():
+                (root / folder).mkdir()
+                (root / folder / f"{package}.sig").write_text(f"signature of {package}\n")
             gh = root / "bin/gh"
             gh.write_text('''#!/bin/bash
 case "$1 $2" in
@@ -289,7 +292,7 @@ esac
 ''')
             gh.chmod(0o700)
             env = {**os.environ, "PATH": f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}",
-                   "TAG": tag, "UPDATER": "Galeon.app.tar.gz",
+                   "TAG": tag, **dict(zip(("UPDATER", "SETUP", "APPIMAGE"), self.PACKAGES.values())),
                    "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "example/galeon"}
             result = subprocess.run(["bash", "-c", step_script("Point the in-app update feed")],
                                     cwd=root, env=env, capture_output=True, text=True, timeout=10)
@@ -312,12 +315,21 @@ esac
     def test_the_first_prerelease_does_not_need_a_stable_one(self):
         self.assertEqual(set(self.publish("v1.0.0-rc.1", self.RELEASES[3:])), {"prerelease.json"})
 
-    def test_feed_contents_serve_both_mac_architectures(self):
+    def test_each_platform_is_offered_its_own_package(self):
         feed = self.publish("v1.1.0-alpha.1")["prerelease.json"]
-        entry = {"url": "https://github.com/example/galeon/releases/download/v1.1.0-alpha.1/Galeon.app.tar.gz",
-                 "signature": "c2lnbmF0dXJl"}
+        mac, windows, linux = (
+            {"url": f"https://github.com/example/galeon/releases/download/v1.1.0-alpha.1/{package}",
+             "signature": f"signature of {package}"} for package in self.PACKAGES.values())
         self.assertEqual(feed["version"], "1.1.0-alpha.1")
-        self.assertEqual(feed["platforms"], {"darwin-aarch64": entry, "darwin-x86_64": entry})
+        # The full bundle names keep a .deb from ever being offered an AppImage.
+        self.assertEqual(feed["platforms"], {
+            "darwin-aarch64": mac, "darwin-x86_64": mac,
+            "windows-x86_64-nsis": windows, "linux-x86_64-appimage": linux})
+
+    def test_the_build_never_sees_the_updater_key_on_windows_and_linux(self):
+        jobs = WORKFLOW.read_text().split("  release-windows:")[1].split("  publish:")[0]
+        for step in jobs.split("      - name: ")[1:]:
+            self.assertEqual("secrets.TAURI_SIGNING" in step, step.startswith("Sign the in-app update"), step[:60])
 
     def test_only_notarized_builds_reach_the_feed(self):
         step = WORKFLOW.read_text().split("      - name: Point the in-app update feed")[1]

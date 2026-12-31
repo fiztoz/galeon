@@ -208,16 +208,13 @@ pub async fn reset_onboarding(app_handle: AppHandleType) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn get_app_metadata() -> AppMetadata {
+pub fn get_app_metadata(app_handle: AppHandleType) -> AppMetadata {
     AppMetadata {
         product_name: "Galeon".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         identifier: "com.fizto.galeon".to_string(),
         platform: std::env::consts::OS.to_string(),
-        #[cfg(target_os = "macos")]
-        updates_supported: app_update::SUPPORTED,
-        #[cfg(not(target_os = "macos"))]
-        updates_supported: false,
+        updates_supported: app_update::supported(&app_handle),
     }
 }
 

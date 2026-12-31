@@ -3,11 +3,12 @@ import { Cloud, Database, FolderSync, HardDrive, KeyRound, Server, ShieldCheck }
 import type { StorageProtocol } from '../types';
 import { ModalSurface } from './ModalSurface';
 import { credentialStoreName } from '../platformNames';
-import { detectShortcutPlatform } from '../keyboardShortcuts';
 
 export type OnboardingProtocol = StorageProtocol;
 
 interface OnboardingWizardProps {
+  /** Whether this build looks for updates, which the privacy line has to say. */
+  checksForUpdates: boolean;
   onComplete: (selectedProtocol?: OnboardingProtocol) => void;
   onSkip: () => void;
 }
@@ -31,13 +32,10 @@ const PROTOCOL_CHOICES: {
  * credentials are kept. One screen, then straight into the connection form
  * with the chosen protocol selected. Escape or "Skip" opens the form as is.
  */
-export function OnboardingWizard({ onComplete, onSkip }: OnboardingWizardProps) {
+export function OnboardingWizard({ checksForUpdates, onComplete, onSkip }: OnboardingWizardProps) {
   const [selectedProtocol, setSelectedProtocol] = useState<OnboardingProtocol | null>(null);
   const titleId = useId();
-  const nav = typeof navigator === 'undefined' ? null : navigator;
-  const store = credentialStoreName(nav);
-  // Only macOS builds check for updates; see hooks/useAppUpdate.
-  const checksForUpdates = detectShortcutPlatform(nav) === 'mac';
+  const store = credentialStoreName(typeof navigator === 'undefined' ? null : navigator);
 
   return (
     <ModalSurface

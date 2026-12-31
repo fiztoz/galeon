@@ -64,7 +64,7 @@ test('no request is made when checks are off, unsupported, or on first launch', 
   }
 });
 
-test('only a check the user asked for reports a failure or "up to date"', async () => {
+test('only a check the user asked for reports a failure', async () => {
   const offline = { check_for_update: () => { throw 'offline'; } };
   const quiet = await mount(offline);
   expect(quiet.state).toEqual({ phase: 'idle' });
@@ -75,6 +75,10 @@ test('only a check the user asked for reports a failure or "up to date"', async 
   backend.check_for_update = () => null;
   await render().check();
   expect(render().state).toEqual({ phase: 'current' });
+});
+
+test('an automatic check that finds nothing still counts as checked', async () => {
+  expect((await mount()).state).toEqual({ phase: 'current' });
 });
 
 test('installing reports progress, then waits for a restart', async () => {
@@ -119,6 +123,13 @@ test('restart goes ahead when idle and asks once when work is running', async ()
   await render().restart();
   await render().restart();
   expect(calls.filter((c) => c === 'restart_app')).toHaveLength(1);
+});
+
+test('a restart that fails can be retried', async () => {
+  const updates = await mount({ install_update: () => '2.0.0', restart_app: () => { throw 'blocked'; } });
+  await updates.install('2.0.0');
+  await render().restart();
+  expect(render().state).toEqual({ phase: 'failed', message: 'blocked', version: '2.0.0' });
 });
 
 test('turning checks off is saved without dropping other settings', async () => {

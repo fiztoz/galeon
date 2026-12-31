@@ -335,6 +335,21 @@ jobs:
           (cd out && sha256sum ./*.exe > SHA256SUMS)
           echo "setup=$(basename "${files[0]}")" >> "$GITHUB_OUTPUT"
 
+      # A separate step, so the build and its dependencies never see the key.
+      - name: Sign the in-app update (needs the updater key)
+        shell: bash
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo '::notice::No updater key; installed copies are not offered this build.'; exit 0
+          fi
+          bun run tauri signer sign --app-version "${TAG#v}" out/*.exe
+          python scripts/verify-update-signature.py out/*.exe.sig "$TAG"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: galeon-windows-${{ steps.tag.outputs.value }}
@@ -435,6 +450,20 @@ jobs:
           (cd out && sha256sum ./*.deb ./*.AppImage > SHA256SUMS)
           echo "deb=$(basename "${debs[0]}")" >> "$GITHUB_OUTPUT"
           echo "appimage=$(basename "${images[0]}")" >> "$GITHUB_OUTPUT"
+
+      # A separate step, so the build and its dependencies never see the key.
+      - name: Sign the in-app update (needs the updater key)
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo '::notice::No updater key; installed copies are not offered this build.'; exit 0
+          fi
+          bun run tauri signer sign --app-version "${TAG#v}" out/*.AppImage
+          python3 scripts/verify-update-signature.py out/*.AppImage.sig "$TAG"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -543,12 +572,17 @@ jobs:
               '3. Open **Galeon** from Applications. macOS asks once to confirm an app from the internet.'
               '4. Later versions install from inside the app: **Galeon → Check for Updates…**' ''
             )
+            UPDATE_WINDOWS=('3. Later versions install from inside the app: **Help → Check for Updates…**')
+            UPDATE_LINUX=('3. The AppImage installs later versions from inside the app: **Help → Check for Updates…** For the `.deb`, download each new version here.')
           else
             OPEN=(
               '3. For an unnotarized build, try **right-click Galeon → Open** once. If macOS still blocks it, after the blocked attempt use **System Settings → Privacy & Security → Open Anyway**, only if you trust this download.'
               '4. Later launches of this approved build normally use double-click. A new build may require approval again.' ''
               'See [Apple’s guidance](https://support.apple.com/en-us/102445). Do not disable Gatekeeper or bypass a malware/damaged-app warning.' ''
             )
+            # Only a notarized release reaches the update feed.
+            UPDATE_WINDOWS=()
+            UPDATE_LINUX=()
           fi
           BASE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           printf '%s\n' \
@@ -560,10 +594,12 @@ jobs:
             "${OPEN[@]}" \
             '### Install (Windows)' '' \
             "1. Download \`$SETUP\` below and run it." \
-            '2. The installer is **unsigned**; Windows SmartScreen may warn. Choose **More info → Run anyway** only if you trust this download.' '' \
+            '2. The installer is **unsigned**; Windows SmartScreen may warn. Choose **More info → Run anyway** only if you trust this download.' \
+            "${UPDATE_WINDOWS[@]}" '' \
             '### Install (Linux)' '' \
             "1. Download \`$DEB\` for Debian/Ubuntu (\`sudo apt install ./$DEB\`) or \`$APPIMAGE\` for other distros (\`chmod +x $APPIMAGE\`, then run it)." \
-            '2. The Linux bundles are **unsigned**; your package manager / desktop may warn on first run.' '' \
+            '2. The Linux bundles are **unsigned**; your package manager / desktop may warn on first run.' \
+            "${UPDATE_LINUX[@]}" '' \
             'The release ships one `SHA256SUMS` covering every artifact; verify with `sha256sum -c SHA256SUMS`.' '' \
             '### Verify with Sigstore' '' \
             'Every artifact is keyless-signed through Sigstore. Each `.sigstore.json` bundle holds the signature, certificate, and Rekor transparency-log entry.' '' \
@@ -595,6 +631,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.release-macos.outputs.tag }}
           UPDATER: ${{ needs.release-macos.outputs.updater }}
+          SETUP: ${{ needs.release-windows.outputs.setup }}
+          APPIMAGE: ${{ needs.release-linux.outputs.appimage }}
         run: |
           set -euo pipefail
           newest() {
@@ -602,11 +640,18 @@ jobs:
               --jq "map(select((.tagName | startswith(\"v\")) and ($1))) | max_by(.publishedAt).tagName"
           }
           jq -n --arg version "${TAG#v}" \
-            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$UPDATER" \
-            --rawfile signature "out/$UPDATER.sig" \
-            '{url: $url, signature: ($signature | rtrimstr("\n"))} as $universal
-              | {version: $version, pub_date: (now | todate),
-                 platforms: {"darwin-aarch64": $universal, "darwin-x86_64": $universal}}' > feed.json
+            --arg base "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG" \
+            --arg mac "$UPDATER" --rawfile mac_signature "out/$UPDATER.sig" \
+            --arg windows "$SETUP" --rawfile windows_signature "out-windows/$SETUP.sig" \
+            --arg linux "$APPIMAGE" --rawfile linux_signature "out-linux/$APPIMAGE.sig" \
+            'def package($file; $signature):
+               {url: "\($base)/\($file)", signature: ($signature | rtrimstr("\n"))};
+             package($mac; $mac_signature) as $universal
+             | {version: $version, pub_date: (now | todate), platforms: {
+                 "darwin-aarch64": $universal,
+                 "darwin-x86_64": $universal,
+                 "windows-x86_64-nsis": package($windows; $windows_signature),
+                 "linux-x86_64-appimage": package($linux; $linux_signature)}}' > feed.json
           feeds=()
           if [ "$(newest true)" = "$TAG" ]; then cp feed.json prerelease.json; feeds+=(prerelease.json); fi
           if [ "$(newest '.isPrerelease | not')" = "$TAG" ]; then cp feed.json stable.json; feeds+=(stable.json); fi

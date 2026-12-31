@@ -29,7 +29,6 @@ pub(crate) use transfer_protocols::*;
 pub use transfer_queue::*;
 pub use transfers::*;
 pub use tunnels::*;
-#[cfg(target_os = "macos")]
 pub use updates::*;
 
 mod browse;
@@ -52,5 +51,4 @@ mod transfer_protocols;
 mod transfer_queue;
 mod transfers;
 mod tunnels;
-#[cfg(target_os = "macos")]
 mod updates;

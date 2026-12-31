@@ -1,4 +1,4 @@
-// In-app updates (macOS): check, install, and the restart that finishes one.
+// In-app updates: check, install, and the restart that finishes one.
 
 use crate::*;
 
@@ -43,6 +43,6 @@ pub async fn get_unfinished_work(
 }
 
 #[tauri::command]
-pub fn restart_app(app_handle: AppHandleType) {
-    app_handle.request_restart();
+pub fn restart_app(app_handle: AppHandleType) -> Result<(), String> {
+    app_update::restart(&app_handle)
 }

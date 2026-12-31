@@ -53,8 +53,6 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let preferences =
         MenuItem::with_id(app, PREFERENCES_ID, "Settings…", true, Some("CmdOrCtrl+,"))?;
 
-    // Only macOS builds update themselves (`app_update`).
-    #[cfg(target_os = "macos")]
     let check_for_updates = MenuItem::with_id(
         app,
         CHECK_FOR_UPDATES_ID,
@@ -107,7 +105,6 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         true,
         &[
             &PredefinedMenuItem::about(app, Some("About Galeon"), Some(about))?,
-            &check_for_updates,
             &PredefinedMenuItem::separator(app)?,
             &preferences,
             &PredefinedMenuItem::separator(app)?,
@@ -206,6 +203,14 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             &PredefinedMenuItem::about(app, Some("About Galeon"), Some(about))?,
         ],
     )?;
+
+    // Beside About, which is where a user looks for the version.
+    if crate::app_update::supported(app) {
+        #[cfg(target_os = "macos")]
+        app_submenu.insert(&check_for_updates, 1)?;
+        #[cfg(not(target_os = "macos"))]
+        help_submenu.insert(&check_for_updates, 2)?;
+    }
 
     let menu = Menu::with_items(
         app,
