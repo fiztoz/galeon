@@ -1,4 +1,4 @@
-## [Unreleased]
+## [1.0.0-alpha.14] - 2026-12-31
 
 ### Fixed
 
