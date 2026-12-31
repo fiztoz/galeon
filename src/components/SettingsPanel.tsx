@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { X, Lock, Shield, Info, RotateCcw, Key, Sun, Moon, Monitor } from 'lucide-react';
 import { THEME_LABELS, THEME_MODES, type ThemeMode } from '../theme';
 import type { AppMetadata } from '../types';
+import { credentialStoreName } from '../platformNames';
 import type { AppUpdate } from '../hooks/useAppUpdate';
 import { UpdateSettings } from './AppUpdate';
 
@@ -174,7 +175,7 @@ export function SettingsPanel({ open, onClose, onShowOnboarding, themeMode, onTh
               <h3 className="text-sm font-semibold text-zinc-200">Credentials</h3>
             </div>
             <p className="text-sm text-zinc-400 mb-3 leading-relaxed">
-              Saved credentials are protected by your Mac&apos;s secure password system.
+              Saved credentials are kept in {credentialStoreName(navigator)}.
             </p>
             <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-zinc-950/50 border border-zinc-800">
               <div>
@@ -207,10 +208,10 @@ export function SettingsPanel({ open, onClose, onShowOnboarding, themeMode, onTh
             <div className="mt-3 p-3 rounded-lg bg-zinc-950/50 border border-zinc-800">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <div className="text-sm text-zinc-200">Legacy Keychain migration</div>
+                  <div className="text-sm text-zinc-200">Legacy credential migration</div>
                   <p className="text-xs text-zinc-500 mt-1 leading-relaxed">
-                    Copy old per-profile credentials into the current vault. macOS may ask for the
-                    old items during this one-time migration.
+                    Copy old per-profile credentials into the current vault. Your system may ask
+                    for the old items during this one-time migration.
                   </p>
                 </div>
                 <button
@@ -232,7 +233,7 @@ export function SettingsPanel({ open, onClose, onShowOnboarding, themeMode, onTh
                     <span> {migrationResult.skippedProfileCount} already in the vault.</span>
                   )}
                   {migrationResult.missingProfileCount > 0 && (
-                    <span> {migrationResult.missingProfileCount} had no old Keychain item.</span>
+                    <span> {migrationResult.missingProfileCount} had no old credentials.</span>
                   )}
                 </div>
               )}

@@ -8,6 +8,11 @@
   **Settings → Updates**. Install this version by hand first; earlier ones on Windows
   and Linux cannot update themselves. The `.deb` still needs a download for each version.
 
+### Fixed
+
+- **Settings names the right password store.** On Windows and Linux it said saved
+  credentials were protected by "your Mac".
+
 ## [1.0.0-alpha.14] - 2026-12-31
 
 ### Fixed
