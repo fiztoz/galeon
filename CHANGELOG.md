@@ -1,4 +1,4 @@
-## [Unreleased]
+## [1.0.0-alpha.15] - 2026-12-31
 
 ### Added
 
@@ -12,6 +12,8 @@
 
 - **Settings names the right password store.** On Windows and Linux it said saved
   credentials were protected by "your Mac".
+- **Settings shows the result of the automatic update check.** It said "Not checked
+  yet." until you checked by hand.
 
 ## [1.0.0-alpha.14] - 2026-12-31
 
