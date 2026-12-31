@@ -176,7 +176,7 @@ export function SettingsPanel({ open, onClose, onShowOnboarding, themeMode, onTh
             <p className="text-sm text-zinc-400 mb-3 leading-relaxed">
               Saved credentials are protected by your Mac&apos;s secure password system.
             </p>
-            <div className="flex items-center justify-between p-3 rounded-lg bg-zinc-950/50 border border-zinc-800">
+            <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-zinc-950/50 border border-zinc-800">
               <div>
                 <div className="text-xs text-zinc-500 uppercase tracking-wider">Session status</div>
                 <div className="text-sm text-zinc-200 mt-0.5">
@@ -198,7 +198,7 @@ export function SettingsPanel({ open, onClose, onShowOnboarding, themeMode, onTh
                 type="button"
                 onClick={handleLockCredentials}
                 disabled={locking || !credentialStatus?.unlockedForSession}
-                className="px-3 py-1.5 text-xs rounded-lg border border-zinc-700 text-zinc-300 hover:bg-zinc-800 disabled:opacity-40 disabled:pointer-events-none transition-colors"
+                className="px-3 py-1.5 text-xs rounded-lg border border-zinc-700 text-zinc-300 hover:bg-zinc-800 disabled:opacity-40 disabled:pointer-events-none transition-colors whitespace-nowrap"
               >
                 {locking ? 'Locking…' : 'Lock credentials now'}
               </button>

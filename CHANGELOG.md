@@ -1,3 +1,10 @@
+## [Unreleased]
+
+### Fixed
+
+- **Dialogs no longer stretch across the window.** Settings, Keyboard Shortcuts, the
+  welcome screen and SSH tunnel profiles open at their intended width again.
+
 ## [1.0.0-alpha.13] - 2026-12-31
 
 ### Changed

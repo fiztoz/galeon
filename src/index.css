@@ -434,9 +434,12 @@ html[data-theme='light'] .connection-field { background: #fff; }
   .file-table th, .file-table td { padding: 8px; }
 }
 
+/* In a layer so a dialog's own max-w-* class wins; unlayered, this beat them all. */
+@layer components {
+  .galeon-dialog { max-width: calc(100vw - 32px); }
+}
 .galeon-dialog {
   margin: auto;
-  max-width: calc(100vw - 32px);
   max-height: calc(100dvh - 104px);
   overflow: auto;
   color: var(--app-fg);
