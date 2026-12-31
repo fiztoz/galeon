@@ -1,3 +1,13 @@
+## [Unreleased]
+
+### Added
+
+- **In-app updates on Windows and the Linux AppImage.** Galeon looks for a new version
+  once a day and installs it when you agree, as it already does on macOS. Use
+  **Help → Check for Updates…** to look now, or turn the daily check off in
+  **Settings → Updates**. Install this version by hand first; earlier ones on Windows
+  and Linux cannot update themselves. The `.deb` still needs a download for each version.
+
 ## [1.0.0-alpha.14] - 2026-12-31
 
 ### Fixed

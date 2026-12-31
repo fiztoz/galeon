@@ -36,16 +36,18 @@ An update is installed only if it is signed with Galeon's updater key, whose pub
 half is compiled into the app, and only if the signature names the same version the
 feed announced. A tampered feed can therefore neither supply its own build nor pass
 off an older release as a new one. The key is separate from the Apple certificate,
-and CI offers only notarized builds.
+and CI offers only releases whose macOS build Apple notarized. On Windows and Linux,
+where the installers carry no platform signature, the updater key is what protects an
+update; the first download is only as trustworthy as the page it came from.
 
 ## What is not in scope
 
 - No telemetry, analytics, crash reporting, usage tracking, or account system.
-- **One request is made without you asking: the macOS update check.** At launch and
-  then once a day, the macOS build downloads a small JSON file from this repository's
-  GitHub releases. It sends no identifier and nothing about you or your storage;
-  GitHub sees your IP address, as with any download. It is skipped on first launch,
-  and **Settings → Updates** turns it off. Windows and Linux builds never check.
+- **One request is made without you asking: the update check.** At launch and then once
+  a day, Galeon downloads a small JSON file from this repository's GitHub releases. It
+  sends no identifier and nothing about you or your storage; GitHub sees your IP
+  address, as with any download. It is skipped on first launch, and **Settings →
+  Updates** turns it off. The Linux `.deb` never checks.
 - Everything else that leaves the machine is a request you initiated, to an endpoint
   you configured. The web view itself reaches no external host: the three UI fonts are
   vendored in `public/fonts/` under their own OFL licenses, and the

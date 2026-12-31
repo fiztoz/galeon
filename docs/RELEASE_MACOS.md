@@ -136,14 +136,17 @@ usually take minutes. If the first run times out, re-run its failed jobs.
 
 ## In-app updates
 
-macOS only. The app reads one of two JSON files from the fixed `update-feed` release:
+The macOS app, the Windows installer and the Linux AppImage update themselves; a `.deb`
+belongs to the package manager and does not. The app reads one of two JSON files from the
+fixed `update-feed` release:
 
 | File | Read by | Points at |
 |---|---|---|
 | `prerelease.json` | alpha / beta / RC builds | The newest release of any kind |
 | `stable.json` | stable builds | The newest stable release |
 
-The release workflow rewrites them as its last step, and only for a notarized build.
+The release workflow rewrites them as its last step, and only when the macOS build is
+notarized. One file names the packages for every platform, so they all move together.
 Rebuilding an older tag leaves them alone. GitHub's `releases/latest` URL is not used
 because it skips prereleases.
 
@@ -156,7 +159,11 @@ because it skips prereleases.
   the feed: `gh release delete-asset update-feed prerelease.json`.
 - The feed URLs are compiled into the app. Keep the `update-feed` release, its file
   names, and the repository path.
-- Copies without an updater (1.0.0-alpha.11 and earlier) need one manual download.
+- Copies without an updater need one manual download: 1.0.0-alpha.11 and earlier on
+  macOS, 1.0.0-alpha.14 and earlier on Windows and Linux.
+- On Windows the update is downloaded first and installed on **Restart now**, because
+  running the installer closes the app. An AppImage is replaced in place and keeps its
+  file name, even when that name contains the old version.
 
 ## GitHub repository safeguards
 
