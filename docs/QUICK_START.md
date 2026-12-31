@@ -15,10 +15,12 @@ Each release says whether it is **notarized**.
 3. After that, normal double-click usually works for **this** install. A new build
    may need approval again. See the [release guide](RELEASE_MACOS.md).
 
-On macOS, Galeon looks for a new version once a day and offers to install it. You can
-also use **Galeon → Check for Updates…**, or turn the daily check off in **Settings →
-Updates**. Versions up to 1.0.0-alpha.11 have no updater, so replace those by hand once.
-On Windows and Linux, download each new version from the same page.
+Galeon looks for a new version once a day and offers to install it. You can also use
+**Check for Updates…** in the **Galeon** menu (macOS) or the **Help** menu (Windows,
+Linux), or turn the daily check off in **Settings → Updates**. Versions up to
+1.0.0-alpha.11 on macOS, and 1.0.0-alpha.14 on Windows and Linux, have no updater, so
+replace those by hand once. The Linux `.deb` has none either: download each new version
+from the same page.
 
 Windows and Linux installers are on the same [Releases](https://github.com/fiztoz/galeon/releases)
 page (unsigned NSIS `.exe`, `.deb`, AppImage). See the README install sections.
@@ -128,7 +130,7 @@ Unsigned or dev builds may prompt more often than a signed release build. See [R
 
 ## Privacy
 
-Galeon connects only to storage locations you configure. The one exception is the macOS update check, which asks GitHub once a day for the newest version and sends nothing about you; **Settings → Updates** turns it off. Galeon does not track usage or upload crash reports.
+Galeon connects only to storage locations you configure. The one exception is the update check, which asks GitHub once a day for the newest version and sends nothing about you; **Settings → Updates** turns it off. Galeon does not track usage or upload crash reports.
 
 ## Development
 

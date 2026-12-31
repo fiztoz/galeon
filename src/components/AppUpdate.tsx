@@ -17,7 +17,7 @@ function statusText(state: UpdateState): string {
     case 'ready':
       return state.interrupts
         ? `Restarting now will interrupt ${state.interrupts}.`
-        : `Galeon ${state.version} is installed. Restart to use it.`;
+        : `Galeon ${state.version} is ready. Restart to use it.`;
     case 'failed': return state.message;
   }
 }

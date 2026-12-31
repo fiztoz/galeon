@@ -733,6 +733,7 @@ function App() {
       <>
         {showOnboarding && (
           <OnboardingWizard
+            checksForUpdates={updates.supported}
             onComplete={completeOnboarding}
             onSkip={() => completeOnboarding()}
           />
@@ -927,6 +928,7 @@ function App() {
 
       {showOnboarding && (
         <OnboardingWizard
+          checksForUpdates={updates.supported}
           onComplete={completeOnboarding}
           onSkip={() => completeOnboarding()}
         />

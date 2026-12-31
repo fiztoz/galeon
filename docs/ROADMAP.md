@@ -17,8 +17,8 @@ macOS `.dmg` artifacts produced by `.github/workflows/release.yml` are all publi
 
 | Do now | Still deferred |
 |--------|----------------|
-| Public repo; CI builds macOS `.dmg`, Windows `.exe`, Linux `.deb`/AppImage on a `v*` tag → GitHub Release | In-app updates on Windows and Linux |
-| macOS **Developer ID** + **notarization** and in-app updates, enabled by signing mode and CI secrets | Signed Windows installer |
+| Public repo; CI builds macOS `.dmg`, Windows `.exe`, Linux `.deb`/AppImage on a `v*` tag → GitHub Release | Signed Windows installer |
+| macOS **Developer ID** + **notarization** and in-app updates (macOS, Windows, Linux AppImage), enabled by signing mode and CI secrets | — |
 | Ad-hoc builds stay possible, explicitly labelled **not notarized**, with the Gatekeeper step documented | — |
 | Product polish users actually feel | Docs site, published Cyberduck/FileZilla benchmark comparison |
 
@@ -140,7 +140,7 @@ install friction, not opening the doors.
 
 - **Developer ID** sign + **notarize** + staple macOS `.dmg` (Gatekeeper clean) — opt into `MACOS_SIGNING_MODE=developer-id` with the documented secrets
 - One stable public download name/link + short install copy (download → open → Applications → launch)
-- ✅ **In-app updates on macOS** (`tauri-plugin-updater`) from public release assets, no PAT in the app; Windows and Linux still to do
+- ✅ **In-app updates** on macOS, Windows and the Linux AppImage (`tauri-plugin-updater`) from public release assets, no PAT in the app
 - Windows `.msi` if an MSI is still wanted (NSIS `.exe` already ships); Linux `.deb` / AppImage already ship from CI as of 1.0.0-alpha.4
 - Docs site; i18n scaffolding
 - Published **benchmark comparison** vs Cyberduck & FileZilla (the harness exists; public rival numbers wait for this milestone)
@@ -179,7 +179,7 @@ install friction, not opening the doors.
 | Audience | **Public** | Source repo, issues, and CI-built release artifacts are public; install friction is documented honestly rather than papered over |
 | Public installer releases | **Yes — built by CI on tag** | Supersedes the earlier "deferred" call. Artifacts come from `.github/workflows/release.yml`, never from a hand-run local script |
 | Apple paid program | Enrolled | `MACOS_SIGNING_MODE=developer-id` publishes signed, notarized builds; ad-hoc remains the fallback for forks |
-| In-app updates | **macOS only** | Needs a notarized build; signed with a separate updater key. Windows and Linux are manual downloads |
+| In-app updates | **macOS, Windows, Linux AppImage** | Offered only when the macOS build is notarized; signed with a separate updater key. A `.deb` belongs to the package manager, so it stays a manual download |
 | Update hosting | Static JSON on the `update-feed` release | GitHub's `releases/latest` skips prereleases; no server to run and no GitHub PAT inside the app |
 | Bundle identifier | Keep `com.fizto.galeon` | It is also the keyring namespace and `app_config_dir`; renaming orphans existing users' credentials and profiles without a migration (AGENTS.md §6) |
-| Third-party runtime requests | **Only the macOS update check** | Once a day to GitHub, no identifier sent, off switch in Settings, skipped on first launch. UI fonts are vendored under OFL in `public/fonts/` and the CSP names no external host |
+| Third-party runtime requests | **Only the update check** | Once a day to GitHub, no identifier sent, off switch in Settings, skipped on first launch. UI fonts are vendored under OFL in `public/fonts/` and the CSP names no external host |

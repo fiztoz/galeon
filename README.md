@@ -49,7 +49,7 @@ Rust + Tauri + React, built as a modern alternative to Cyberduck and Transmit.<b
 
 ## Platform support
 
-**macOS is the primary shipping target** (Apple Silicon + Intel universal `.dmg`, with in-app updates from notarized releases). **Windows** ships an **unsigned** NSIS `.exe` installer. **Linux** ships an **unsigned** `.deb` and AppImage. CI runs the Rust unit tier on all three; Linux also runs the MinIO transfer-integrity e2e tier.
+**macOS is the primary shipping target** (Apple Silicon + Intel universal `.dmg`). **Windows** ships an **unsigned** NSIS `.exe` installer. **Linux** ships an **unsigned** `.deb` and AppImage. All but the `.deb` update from inside the app. CI runs the Rust unit tier on all three; Linux also runs the MinIO transfer-integrity e2e tier.
 
 ## Install (macOS)
 
@@ -69,12 +69,17 @@ and run it. Windows builds are **unsigned**, so SmartScreen may warn on first ru
 choose **More info → Run anyway** only if you trust the download, and verify the
 `SHA256SUMS` file published alongside the installer.
 
+Versions after 1.0.0-alpha.14 update themselves like the macOS app.
+
 ## Install (Linux)
 
 Download the `.deb` (Debian/Ubuntu: `sudo apt install ./Galeon_*.deb`) or the
 AppImage (`chmod +x` then run) from [Releases](https://github.com/fiztoz/galeon/releases).
 Linux bundles are **unsigned**. Verify `SHA256SUMS` the same way as the other
 artifacts.
+
+AppImages after 1.0.0-alpha.14 update themselves like the macOS app, if you keep the file
+in a folder you can change. For the `.deb`, download each new version.
 
 ## Development
 

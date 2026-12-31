@@ -50,6 +50,13 @@ urlencoding = "2"
 # client converts into ReqwestTransport without a second HTTP stack.
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "stream", "charset"] }
 opendal-http-transport-reqwest = "0.60"
+# In-app updates (docs/RELEASE_MACOS.md). Default features stay off on purpose:
+# `rustls-tls` installs `ring` as the process-wide crypto provider on the first
+# check, and `system-proxy` would switch proxying on for every storage client
+# through feature unification. HTTPS comes from the `reqwest` above instead,
+# so both must resolve to one reqwest version (tests/release checks the lockfile).
+# `zip` unpacks the macOS archive.
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["zip"] }
 
 # keyring enables exactly one native credential store per OS. Unconditionally
 # listing apple-native + sync-secret-service would drop Linux's dbus stack into
@@ -57,12 +64,6 @@ opendal-http-transport-reqwest = "0.60"
 # in-memory mock, so saved credentials would silently vanish between runs).
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
-# In-app updates ship on macOS only (docs/RELEASE_MACOS.md). Default features stay
-# off on purpose: `rustls-tls` installs `ring` as the process-wide crypto provider
-# on the first check, and `system-proxy` would switch proxying on for every storage
-# client through feature unification. HTTPS comes from the `reqwest` above instead,
-# so both must resolve to one reqwest version (tests/release checks the lockfile).
-tauri-plugin-updater = { version = "2.14", default-features = false, features = ["zip"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }

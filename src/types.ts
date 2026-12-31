@@ -27,7 +27,7 @@ export interface AppMetadata {
   version: string;
   identifier: string;
   platform: string;
-  /** Whether this build can update itself (signed macOS builds). */
+  /** Whether this build can update itself. */
   updatesSupported: boolean;
 }
 

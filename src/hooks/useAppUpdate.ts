@@ -1,8 +1,9 @@
 /**
  * In-app updates: the daily check, and the check → install → restart flow.
  *
- * Only the signed macOS build can update itself. The backend says so through
- * `updatesSupported`, and everything here stays idle when it is false.
+ * Not every build can update itself: a .deb belongs to the package manager. The
+ * backend says so through `updatesSupported`, and everything here stays idle when
+ * it is false.
  *
  * A check nobody asked for never reports a failure: being offline is not news.
  */
@@ -20,8 +21,8 @@ export type UpdateState =
   | { phase: 'available'; version: string }
   /** `percent` is null until the server says how large the download is. */
   | { phase: 'installing'; version: string; percent: number | null }
-  /** Installed; the new version starts on restart. `interrupts` is set once the
-      user asked to restart while that would stop something. */
+  /** The next restart opens the new version. `interrupts` is set once the user
+      asked to restart while that would stop something. */
   | { phase: 'ready'; version: string; interrupts: string | null }
   /** `version` is set when an install failed, so it can be tried again. */
   | { phase: 'failed'; message: string; version: string | null };
@@ -92,7 +93,7 @@ export function useAppUpdate(): AppUpdate {
         setState({ phase: 'available', version });
         setNoticeHidden(false);
       } else {
-        setState({ phase: asked ? 'current' : 'idle' });
+        setState({ phase: 'current' });
       }
     } catch (err) {
       if (asked) setState({ phase: 'failed', message: String(err), version: null });
@@ -168,7 +169,8 @@ export function useAppUpdate(): AppUpdate {
       }
       await invoke('restart_app');
     } catch (err) {
-      console.error('Failed to restart:', err);
+      // On Windows the restart is what runs the installer, so it can still fail.
+      setState({ phase: 'failed', message: String(err), version: current.version });
     }
   };
 
