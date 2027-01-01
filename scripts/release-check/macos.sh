@@ -9,7 +9,8 @@ DATA="$HOME/Library/Application Support/com.fizto.galeon"
 
 # limit SECONDS COMMAND...: a stuck dialog must not hang the job
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
-ui() { limit 60 osascript -l JavaScript "$HERE/ui.js" "$@" 2>&1; }
+# Reading a whole window takes up to half a minute on an Intel Mac.
+ui() { limit 120 osascript -l JavaScript "$HERE/ui.js" "$@" 2>&1; }
 shot() { settle; limit 15 screencapture -x "$SHOTS/$1.png" || true; }
 shows() { ui read galeon | grep -Fq "$1"; }
 process() { pgrep -f "^$APP/Contents/MacOS/" | head -1; }
@@ -62,14 +63,14 @@ PUBLISHED=$(identity)
 
 limit 20 open "$APP" &
 asks_to_open() { ui read CoreServicesUIAgent | grep -Fxq Open; }
-if check 'macOS asks once before the first launch, and allows it' within 40 asks_to_open; then
+if check 'macOS asks once before the first launch, and allows it' within 120 asks_to_open; then
   shot 3-first-launch; ui read CoreServicesUIAgent | grep -i 'apple checked'; ui press CoreServicesUIAgent Open
 fi
-check 'The welcome screen appears' within 60 shows 'Welcome to Galeon'
+check 'The welcome screen appears' within 120 shows 'Welcome to Galeon'
 shot 4-welcome
 check 'It quits' quit_app
 limit 20 open "$APP" &
-check 'It opens again without asking' within 40 shows 'Welcome to Galeon'
+check 'It opens again without asking' within 120 shows 'Welcome to Galeon'
 quit_app
 check 'Nothing crashed' no_crashes
 
@@ -87,7 +88,7 @@ ditto old/volume/Galeon.app "$APP"; limit 30 hdiutil detach "$PWD/old/volume" >/
 used_settings "$DATA"
 check "Version ${FROM#v} is installed" version_is "${FROM#v}"
 limit 20 open "$APP" &
-check "It offers $VERSION by itself" within 60 shows "Galeon $VERSION is available." || { shot 5-offer; ui read galeon; exit 1; }
+check "It offers $VERSION by itself" within 120 shows "Galeon $VERSION is available." || { shot 5-offer; ui read galeon; exit 1; }
 shot 5-offer
 BEFORE=$(process)
 ui press galeon Update
