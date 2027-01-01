@@ -351,7 +351,6 @@ esac
         self.assertEqual(lock.count('\nname = "reqwest"\n'), 1)
 
 
-@unittest.skipUnless(platform.system() == "Darwin", "real ad-hoc signing is macOS-only")
 class ReleaseCheckTests(unittest.TestCase):
     """Which older version the release check expects to update itself."""
 
@@ -421,6 +420,7 @@ class ReleaseCheckTests(unittest.TestCase):
                 self.assertEqual(list(Path(directory).iterdir()), [])
 
 
+@unittest.skipUnless(platform.system() == "Darwin", "real ad-hoc signing is macOS-only")
 class MacSigningSmokeTests(unittest.TestCase):
     def test_real_adhoc_signature_and_tamper_detection(self):
         with tempfile.TemporaryDirectory() as directory:
