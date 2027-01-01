@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { formatSize } from './Explorer';
 import { useMultiSelect } from '../hooks/useMultiSelect';
+import { useRefreshAfterTransfers } from '../hooks/useRefreshAfterTransfers';
 import { useFileListKeyboardNav, isInteractiveTarget, initialTypeAhead, measurePageSize } from '../hooks/useFileListKeyboard';
 import { PaneChrome } from './PaneChrome';
 import { initialPathHistory, moveWithinHistory, pushPath } from '../pathHistory';
@@ -129,17 +130,20 @@ export const LocalPane: React.FC<LocalPaneProps> = ({
   const listNonceRef = useRef(0);
 
   // ── Fetch directory ────────────────────────────────────────────────────────
-  const fetchDirectory = useCallback(async (path: string) => {
+  /** `quiet` keeps the current rows on screen, and keeps them if it fails. */
+  const fetchDirectory = useCallback(async (path: string, quiet = false) => {
     const nonce = ++listNonceRef.current;
-    setLoading(true);
-    setError('');
-    setListFailed(false);
+    if (!quiet) {
+      setLoading(true);
+      setError('');
+      setListFailed(false);
+    }
     try {
       const res = await invoke<LocalEntry[]>('list_local_directory', { path });
       if (nonce !== listNonceRef.current) return;
       setEntries(res);
     } catch (err: unknown) {
-      if (nonce !== listNonceRef.current) return;
+      if (quiet || nonce !== listNonceRef.current) return;
       const msg = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err);
       setError(msg.replace(/^Error:\s*/i, '') || 'Failed to list directory.');
       setListFailed(true);
@@ -154,6 +158,9 @@ export const LocalPane: React.FC<LocalPaneProps> = ({
     // pane keeps exactly one source of truth for the current directory.
     onPathChange?.(currentPath);
   }, [currentPath, fetchDirectory, onPathChange]);
+
+  // A pane that is loading, or that shows an error, gets a normal refresh.
+  useRefreshAfterTransfers('download', currentPath, () => fetchDirectory(currentPath, !loading && !listFailed));
 
   // ── Register commands with parent ──────────────────────────────────────────
   const refresh = useCallback(() => fetchDirectory(currentPath), [currentPath, fetchDirectory]);
@@ -266,18 +273,14 @@ export const LocalPane: React.FC<LocalPaneProps> = ({
       if (selectedItems.size !== filteredEntries.length) handleSelectAll();
     },
     onClear: clearSelection,
+    // Every row is rendered, so there are no windowed offsets to compute.
+    onScrollTo: (index) => {
+      tbodyRef.current?.querySelector(`[data-row-index="${index}"]`)?.scrollIntoView({ block: 'nearest' });
+    },
     // The list scrolls inside `.pane-content`, not the pane itself.
     pageSize: () => measurePageSize(tbodyRef.current?.closest('.pane-content')),
     typeAhead: { names: filteredEntries.map((entry) => entry.name), state: typeAheadRef },
   });
-
-  // The local list renders every row, so the cursor row only has to be
-  // scrolled into view — no windowed offsets to compute.
-  useEffect(() => {
-    if (cursorIndex === null) return;
-    const row = tbodyRef.current?.querySelector(`[data-row-index="${cursorIndex}"]`);
-    (row as HTMLElement | null)?.scrollIntoView({ block: 'nearest' });
-  }, [cursorIndex]);
 
   const navigateUp = () => {
     // Derive parent from path string (no invoke needed)

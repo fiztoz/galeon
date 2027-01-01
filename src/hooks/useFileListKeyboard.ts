@@ -246,7 +246,7 @@ export type FileListKeyboardOptions = {
   onSelectAll: () => void;
   /** The selection should be cleared (Escape). */
   onClear: () => void;
-  /** Bring a row into view — windowed lists need it, plain ones do not. */
+  /** Bring a row into view after the keyboard moved to it. */
   onScrollTo?: (index: number) => void;
   /** Rows per PageUp / PageDown, read when the key is pressed. */
   pageSize?: () => number;

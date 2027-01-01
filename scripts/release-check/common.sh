@@ -66,7 +66,7 @@ transfer() {
   ui press galeon 'Upload selected'
   check 'A 20 MB upload arrives unchanged' within 90 same_file "$LOCAL/$FILE" "storage/server/galeon-test/$FILE" || return
   mv "$LOCAL/$FILE" storage/sent.bin
-  # Neither pane updates itself. Once both have, only the server still lists the file.
+  # Galeon cannot know that the file moved. Once refreshed, only the server lists it.
   ui press galeon 'Refresh files' all; settle
   ui press galeon "Select $FILE"
   ui press galeon Download

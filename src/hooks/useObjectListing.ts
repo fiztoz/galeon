@@ -16,14 +16,17 @@ export function useObjectListing(sessionId: string) {
 
   const listNonceRef = useRef(0);
 
-  const fetchDirectory = async (currentPrefix: string) => {
+  /** `quiet` keeps the current rows on screen, and keeps them if it fails. */
+  const fetchDirectory = async (currentPrefix: string, quiet = false) => {
     // Listings race: prefix changes, Refresh, and create/delete/rename all fire one.
     // Only the most recent request may touch state, otherwise a slow failure for a
     // folder we already navigated away from wipes the rows we are actually showing.
     const nonce = ++listNonceRef.current;
-    setLoading(true);
-    setError('');
-    setListFailed(false);
+    if (!quiet) {
+      setLoading(true);
+      setError('');
+      setListFailed(false);
+    }
     try {
       const res = await invoke<DirectoryListing>('list_directory', {
         sessionId,
@@ -33,7 +36,7 @@ export function useObjectListing(sessionId: string) {
       setObjects(res.objects);
       setTruncated(res.truncated ? { returned: res.returned, limit: res.limit } : null);
     } catch (err: unknown) {
-      if (nonce !== listNonceRef.current) return;
+      if (quiet || nonce !== listNonceRef.current) return;
       const msg = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err);
       setError(msg.replace(/^Error:\s*/i, '') || 'Failed to list directory.');
       setListFailed(true);

@@ -23,6 +23,8 @@ type PrefixSizeCacheKey = (String, String);
 pub(crate) struct PrefixSizeCache {
     entries: HashMap<PrefixSizeCacheKey, PrefixSizeCacheEntry>,
     order: VecDeque<PrefixSizeCacheKey>,
+    /// Bumped whenever stored files change; see [`Self::insert`].
+    pub(crate) generation: u64,
 }
 
 impl PrefixSizeCache {
@@ -57,13 +59,20 @@ impl PrefixSizeCache {
         Some((total_bytes, file_count))
     }
 
+    /// Cache a scanned total. `generation` is the value from when the scan
+    /// started: if files changed since, the scan may have missed them, so its
+    /// total is dropped.
     pub(crate) fn insert(
         &mut self,
+        generation: u64,
         session_id: &str,
         prefix: &str,
         total_bytes: u64,
         file_count: u64,
     ) {
+        if generation != self.generation {
+            return;
+        }
         let key = (session_id.to_string(), Self::normalize_prefix(prefix));
         while self.entries.len() >= PREFIX_SIZE_CACHE_MAX {
             if let Some(oldest) = self.order.pop_front() {
@@ -88,7 +97,18 @@ impl PrefixSizeCache {
         self.order.retain(|k| k != key);
     }
 
+    /// Forget the totals of every folder that contains `remote_key`.
+    pub(crate) fn remove_containing(&mut self, session_id: &str, remote_key: &str) {
+        self.generation += 1;
+        let changed = |(sid, prefix): &PrefixSizeCacheKey| {
+            sid == session_id && remote_key.starts_with(prefix.as_str())
+        };
+        self.entries.retain(|key, _| !changed(key));
+        self.order.retain(|key| !changed(key));
+    }
+
     pub(crate) fn remove_session(&mut self, session_id: &str) {
+        self.generation += 1;
         self.entries.retain(|(sid, _), _| sid != session_id);
         self.order.retain(|(sid, _)| sid != session_id);
     }
@@ -209,4 +229,44 @@ pub(crate) async fn compute_prefix_size_inner(
         return Err("Prefix size calculation is only supported for S3.".to_string());
     }
     compute_prefix_size_s3(app_handle, job_id, prefix, op, cancel).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_upload_forgets_only_the_folders_that_contain_it() {
+        let mut cache = PrefixSizeCache::new();
+        for (session, prefix) in [
+            ("s", ""),
+            ("s", "a/"),
+            ("s", "a/b/"),
+            ("s", "ab/"),
+            ("t", ""),
+        ] {
+            cache.insert(0, session, prefix, 1, 1);
+        }
+
+        cache.remove_containing("s", "a/new.txt");
+
+        assert_eq!(cache.get("s", ""), None);
+        assert_eq!(cache.get("s", "a/"), None);
+        assert_eq!(cache.get("s", "a/b/"), Some((1, 1)));
+        assert_eq!(cache.get("s", "ab/"), Some((1, 1)));
+        assert_eq!(cache.get("t", ""), Some((1, 1)));
+    }
+
+    #[test]
+    fn a_scan_that_started_before_an_upload_is_not_cached() {
+        let mut cache = PrefixSizeCache::new();
+        let started = cache.generation;
+        cache.remove_containing("s", "new.txt");
+
+        cache.insert(started, "s", "", 0, 0);
+        assert_eq!(cache.get("s", ""), None);
+
+        cache.insert(cache.generation, "s", "", 20, 1);
+        assert_eq!(cache.get("s", ""), Some((20, 1)));
+    }
 }

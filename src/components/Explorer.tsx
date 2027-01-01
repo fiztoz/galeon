@@ -3,6 +3,7 @@ import { Select } from './Select';
 import { createPortal } from 'react-dom';
 import { useObjectListing, useObjectSorting } from '../hooks/useObjectListing';
 import { useMultiSelect } from '../hooks/useMultiSelect';
+import { useRefreshAfterTransfers } from '../hooks/useRefreshAfterTransfers';
 import { useWindowedRows } from '../hooks/useWindowedRows';
 import { useFileListKeyboardNav, isInteractiveTarget, initialTypeAhead, measurePageSize } from '../hooks/useFileListKeyboard';
 import { useExplorerDialogs } from '../hooks/useExplorerDialogs';
@@ -96,6 +97,8 @@ export const Explorer: React.FC<ExplorerProps> = ({
 
   const { prefixSizeBytes, prefixFileCount, prefixSizeLoading, prefixSizeError, folderSizes } =
     useFolderSizes(sessionId, prefix, isS3, loading, objects);
+  // A pane that is loading, or that shows an error, gets a normal refresh.
+  useRefreshAfterTransfers('upload', prefix, () => fetchDirectory(prefix, !loading && !listFailed));
   const { searchQuery, setSearchQuery, filterType, setFilterType, sortKey, sortDirection, filteredObjects, handleSort } =
     useObjectSorting(objects, folderSizes);
 

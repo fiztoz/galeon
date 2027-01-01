@@ -1,3 +1,17 @@
+## [Unreleased]
+
+### Fixed
+
+- **The region is optional where the form says so.** Connecting to MinIO or another
+  S3-compatible server with an empty region failed with "region is missing". Galeon now
+  uses `us-east-1` then.
+- **Both file lists show a transferred file by themselves.** You no longer have to press
+  Refresh, and your selection and scroll position stay where they are.
+- **The bucket and folder totals count new uploads.** They kept the old size for up to
+  ten minutes, even after a refresh.
+- **"Calculating bucket total…" no longer runs forever** when the server answers very
+  quickly.
+
 ## [1.0.0-alpha.15] - 2026-12-31
 
 ### Added

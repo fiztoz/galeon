@@ -113,6 +113,8 @@ pub async fn edit_remote_file(
     let watch_target = temp_path.clone();
     let upload_app = app_handle.clone();
     let upload_op = op.clone();
+    let upload_engine = state.inner().clone();
+    let upload_session_id = session_id.clone();
     let upload_remote_key = remote_key.clone();
     let upload_path_string = temp_path_string.clone();
     let watch_editor_id = editor_id.clone();
@@ -211,16 +213,23 @@ pub async fn edit_remote_file(
                     // transfer-progress/transfer-complete/transfer-failed events.
                     let app = upload_app.clone();
                     let op = upload_op.clone();
+                    let engine = upload_engine.clone();
+                    let session_id = upload_session_id.clone();
                     let r_key = upload_remote_key.clone();
                     let local = upload_path_string.clone();
                     runtime.spawn(async move {
-                        if let Err(e) =
-                            perform_upload(app.clone(), op, local, r_key.clone(), None).await
-                        {
-                            let _ = app.emit(
-                                "transfer-failed",
-                                transfer_error_payload(r_key, e, None, "upload"),
-                            );
+                        match perform_upload(app.clone(), op, local, r_key.clone(), None).await {
+                            Ok(()) => engine
+                                .prefix_size_cache
+                                .write()
+                                .await
+                                .remove_containing(&session_id, &r_key),
+                            Err(e) => {
+                                let _ = app.emit(
+                                    "transfer-failed",
+                                    transfer_error_payload(r_key, e, None, "upload"),
+                                );
+                            }
                         }
                     });
                 }

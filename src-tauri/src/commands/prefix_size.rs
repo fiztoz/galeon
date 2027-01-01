@@ -22,12 +22,11 @@ pub async fn compute_prefix_size(
 
     let job_id = Uuid::new_v4().to_string();
 
-    if let Some((total_bytes, file_count)) = state
-        .prefix_size_cache
-        .write()
-        .await
-        .get(&session_id, &prefix)
-    {
+    let mut cache = state.prefix_size_cache.write().await;
+    let generation = cache.generation;
+    let cached = cache.get(&session_id, &prefix);
+    drop(cache);
+    if let Some((total_bytes, file_count)) = cached {
         return Ok(ComputePrefixSizeResponse {
             job_id,
             cached: true,
@@ -56,6 +55,7 @@ pub async fn compute_prefix_size(
         match result {
             Ok((total_bytes, file_count)) => {
                 engine.prefix_size_cache.write().await.insert(
+                    generation,
                     &session_id_spawn,
                     &prefix_spawn,
                     total_bytes,

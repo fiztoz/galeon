@@ -44,11 +44,37 @@ export function applySelection(
   return { selected: new Set([key]), anchor: index };
 }
 
+/**
+ * Where the row at `index` went when the list changed from `before` to `after`.
+ * A row that is gone leaves its position to whatever took its place.
+ */
+export function followRow(
+  index: number | null,
+  before: readonly { fullKey: string }[],
+  after: readonly { fullKey: string }[],
+): number | null {
+  const key = index === null ? undefined : before[index]?.fullKey;
+  if (key === undefined || after[index!]?.fullKey === key) return index;
+  const moved = after.findIndex((item) => item.fullKey === key);
+  return moved === -1 ? index : moved;
+}
+
+/** `filteredObjects` must be memoized: a new array means the list changed. */
 export function useMultiSelect(filteredObjects: readonly { fullKey: string }[]) {
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
   const [lastSelectedIndex, setLastSelectedIndex] = useState<number | null>(null);
   /** The row the keyboard cursor sits on. Independent of the selection. */
   const [cursorIndex, setCursorIndex] = useState<number | null>(null);
+
+  // Rows can move without the user doing anything, for example when an upload
+  // adds a file above. Enter and Delete must still act on the same file, so this
+  // is settled while rendering, before any key can arrive.
+  const [listed, setListed] = useState(filteredObjects);
+  if (listed !== filteredObjects) {
+    setListed(filteredObjects);
+    setCursorIndex(followRow(cursorIndex, listed, filteredObjects));
+    setLastSelectedIndex(followRow(lastSelectedIndex, listed, filteredObjects));
+  }
 
   const handleSelectItem = (key: string, index: number, gesture: SelectGesture = {}) => {
     const { selected, anchor } = applySelection(

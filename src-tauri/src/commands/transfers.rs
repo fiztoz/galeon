@@ -239,6 +239,7 @@ pub async fn initiate_upload(
     let ctrl = control.clone();
     let tid = transfer_id.clone();
     let registry = state.transfers.clone();
+    let engine = state.inner().clone();
     let local_path_q = local_path.clone();
     let profile_id_q = profile_id.clone().unwrap_or_default();
 
@@ -255,6 +256,10 @@ pub async fn initiate_upload(
                         async move { perform_upload(app, op, lp, rk, Some(c)).await }
                     })
                     .await;
+                if result.is_ok() {
+                    let mut totals = engine.prefix_size_cache.write().await;
+                    totals.remove_containing(&session_id, &r_key);
+                }
                 finalize_transfer_job(
                     handle,
                     registry,

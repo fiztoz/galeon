@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { GaleonObject } from '../types';
+import type { TransferComplete } from './useRefreshAfterTransfers';
 
 interface PrefixSizeProgress {
   jobId: string;
@@ -43,6 +44,11 @@ export function useFolderSizes(sessionId: string, prefix: string, isS3: boolean,
   const folderGenerationRef = useRef(0);
   const folderSizesRef = useRef(folderSizes);
   folderSizesRef.current = folderSizes;
+  // A scan of a small folder can finish before the reply that carries its job id.
+  // Its result waits here until the reply claims it.
+  const unclaimedResults = useRef<Map<string, PrefixSizeProgress>>(new Map());
+  // Folders that received an upload since their total was computed.
+  const changedFolders = useRef<Set<string>>(new Set());
   const prefixSizeCacheKey = (targetPrefix: string) => `${sessionId}:${targetPrefix}`;
 
   const savePrefixSizeToLocalCache = (targetPrefix: string, totalBytes: number, fileCount: number) => {
@@ -51,6 +57,7 @@ export function useFolderSizes(sessionId: string, prefix: string, isS3: boolean,
 
   const cancelPrefixSizeJob = (jobId: string | null) => {
     if (!jobId) return;
+    unclaimedResults.current.delete(jobId);
     invoke('cancel_prefix_size', { jobId }).catch(() => {});
   };
 
@@ -64,6 +71,13 @@ export function useFolderSizes(sessionId: string, prefix: string, isS3: boolean,
       savePrefixSizeToLocalCache(targetPrefix, res.totalBytes, fileCount);
       onCached(res.totalBytes, fileCount);
     }
+  };
+
+  const claimResult = (jobId: string) => {
+    const result = unclaimedResults.current.get(jobId);
+    if (!result) return;
+    unclaimedResults.current.delete(jobId);
+    applyProgress(result);
   };
 
   const startFolderSizeScan = (folderKey: string) => {
@@ -91,6 +105,7 @@ export function useFolderSizes(sessionId: string, prefix: string, isS3: boolean,
           ...prev,
           [folderKey]: { status: 'loading' },
         }));
+        claimResult(res.jobId);
       })
       .catch(() => {
         if (generation !== folderGenerationRef.current) return;
@@ -127,79 +142,93 @@ export function useFolderSizes(sessionId: string, prefix: string, isS3: boolean,
     folderJobRefs.current.clear();
     folderQueueRef.current = [];
     folderRunningRef.current = 0;
-    // Cancelled scans must be eligible to run again when returning to a folder.
+    // Cancelled scans must be eligible to run again when returning to a folder,
+    // and so must folders that changed.
     folderSizesRef.current = Object.fromEntries(
-      Object.entries(folderSizesRef.current).filter(([, entry]) => entry.status === 'ready'),
+      Object.entries(folderSizesRef.current).filter(
+        ([folderKey, entry]) => entry.status === 'ready' && !changedFolders.current.has(folderKey),
+      ),
     );
     setFolderSizes(folderSizesRef.current);
   };
 
-  useEffect(() => {
-    const unsub = listen<PrefixSizeProgress>('prefix-size-progress', (ev) => {
-      const {
-        jobId,
-        totalBytes,
-        fileCount,
-        complete,
-        cancelled,
-        error,
-      } = ev.payload;
+  const applyProgress = (progress: PrefixSizeProgress) => {
+    const {
+      jobId,
+      totalBytes,
+      fileCount,
+      complete,
+      cancelled,
+      error,
+    } = progress;
 
-      if (jobId === prefixSizeJobRef.current) {
-        if (!complete) {
-          setPrefixSizeLoading(true);
-          setPrefixSizeBytes(totalBytes);
-          setPrefixFileCount(fileCount);
-          return;
-        }
-        if (cancelled) return;
-        setPrefixSizeLoading(false);
-        if (error) {
-          setPrefixSizeError(error);
-          setPrefixSizeBytes(null);
-          setPrefixFileCount(null);
-        } else {
-          setPrefixSizeError('');
-          setPrefixSizeBytes(totalBytes);
-          setPrefixFileCount(fileCount);
-          savePrefixSizeToLocalCache(ev.payload.prefix, totalBytes, fileCount);
-        }
-        return;
-      }
-
-      const folderKey = folderJobRefs.current.get(jobId);
-      if (!folderKey) return;
-
+    if (jobId === prefixSizeJobRef.current) {
       if (!complete) {
-        setFolderSizes((prev) => ({
-          ...prev,
-          [folderKey]: { status: 'loading', totalBytes, fileCount },
-        }));
+        setPrefixSizeLoading(true);
+        setPrefixSizeBytes(totalBytes);
+        setPrefixFileCount(fileCount);
         return;
       }
-
-      folderJobRefs.current.delete(jobId);
-      folderRunningRef.current = Math.max(0, folderRunningRef.current - 1);
-
-      if (cancelled) {
-        drainFolderSizeQueue();
-        return;
+      if (cancelled) return;
+      setPrefixSizeLoading(false);
+      if (error) {
+        setPrefixSizeError(error);
+        setPrefixSizeBytes(null);
+        setPrefixFileCount(null);
+      } else {
+        setPrefixSizeError('');
+        setPrefixSizeBytes(totalBytes);
+        setPrefixFileCount(fileCount);
+        savePrefixSizeToLocalCache(progress.prefix, totalBytes, fileCount);
       }
+      return;
+    }
 
-      if (!error) {
-        savePrefixSizeToLocalCache(folderKey, totalBytes, fileCount);
-      }
+    const folderKey = folderJobRefs.current.get(jobId);
+    if (!folderKey) {
+      if (complete && !cancelled) unclaimedResults.current.set(jobId, progress);
+      return;
+    }
+
+    if (!complete) {
       setFolderSizes((prev) => ({
         ...prev,
-        [folderKey]: error
-          ? { status: 'error' }
-          : { status: 'ready', totalBytes, fileCount },
+        [folderKey]: { status: 'loading', totalBytes, fileCount },
       }));
-      drainFolderSizeQueue();
-    });
+      return;
+    }
 
+    folderJobRefs.current.delete(jobId);
+    folderRunningRef.current = Math.max(0, folderRunningRef.current - 1);
+
+    if (cancelled) {
+      drainFolderSizeQueue();
+      return;
+    }
+
+    if (!error) {
+      savePrefixSizeToLocalCache(folderKey, totalBytes, fileCount);
+    }
+    setFolderSizes((prev) => ({
+      ...prev,
+      [folderKey]: error
+        ? { status: 'error' }
+        : { status: 'ready', totalBytes, fileCount },
+    }));
+    drainFolderSizeQueue();
+  };
+
+  useEffect(() => {
+    const unsubs = [
+      listen<PrefixSizeProgress>('prefix-size-progress', (ev) => applyProgress(ev.payload)),
+      listen<TransferComplete>('transfer-complete', ({ payload }) => {
+        if (payload.direction !== 'upload') return;
+        const parts = payload.remoteKey.split('/').slice(0, -1);
+        parts.forEach((_, i) => changedFolders.current.add(`${parts.slice(0, i + 1).join('/')}/`));
+      }),
+    ];
     return () => {
-      unsub.then((fn) => fn()).catch(() => {});
+      unsubs.forEach((unsub) => unsub.then((fn) => fn()).catch(() => {}));
     };
   }, []);
 
@@ -243,6 +272,7 @@ export function useFolderSizes(sessionId: string, prefix: string, isS3: boolean,
           setPrefixSizeBytes(totalBytes);
           setPrefixFileCount(fileCount);
         });
+        claimResult(res.jobId);
       })
       .catch((err) => {
         if (!active) return;
@@ -254,7 +284,7 @@ export function useFolderSizes(sessionId: string, prefix: string, isS3: boolean,
       cancelPrefixSizeJob(prefixSizeJobRef.current);
       prefixSizeJobRef.current = null;
     };
-  }, [prefix, loading, sessionId, isS3]);
+  }, [prefix, objects, loading, sessionId, isS3]);
 
   useEffect(() => {
     if (!isS3) {
@@ -264,7 +294,12 @@ export function useFolderSizes(sessionId: string, prefix: string, isS3: boolean,
     }
     if (loading) return;
 
+    // This listing is newer than the uploads, so the scans below count them.
     cancelInFlightFolderSizeJobs();
+    for (const folderKey of changedFolders.current) {
+      delete prefixSizeLocalCache.current[prefixSizeCacheKey(folderKey)];
+    }
+    changedFolders.current.clear();
 
     const folders = objects
       .filter((obj) => obj.objectType === 'folder')
