@@ -25,6 +25,7 @@ def load_script(name):
 
 METADATA = load_script("release-metadata")
 UPDATE_SIGNATURE = load_script("verify-update-signature")
+RELEASE_CHECK = load_script("release-check/plan")
 WORKFLOW = ROOT / ".github/workflows/release.yml"
 
 
@@ -348,6 +349,75 @@ esac
         # reqwest in the tree it would have no HTTPS, and updates would stop working.
         lock = (ROOT / "src-tauri/Cargo.lock").read_text()
         self.assertEqual(lock.count('\nname = "reqwest"\n'), 1)
+
+
+class ReleaseCheckTests(unittest.TestCase):
+    """Which older version the release check expects to update itself."""
+
+    @staticmethod
+    def release(tag, day, prerelease=True, systems=("macos", "windows", "linux"), draft=False):
+        assets = [{"name": f"Galeon_{tag[1:]}{RELEASE_CHECK.SIGNATURES[system]}"} for system in systems]
+        return {"tag_name": tag, "published_at": f"2027-01-{day:02}T00:00:00Z",
+                "prerelease": prerelease, "draft": draft, "assets": assets}
+
+    def plan(self, tag, releases, **feeds):
+        feeds = {f"{name}.json": version for name, version in feeds.items()}
+        return RELEASE_CHECK.plan(tag, releases, feeds)
+
+    def test_the_release_before_updates_itself_on_every_system(self):
+        releases = [self.release("v1.0.0-rc.1", 1), self.release("v1.0.0-rc.2", 2), self.release("v1.0.0-rc.3", 3),
+                    {**self.release("update-feed", 9), "assets": []}, self.release("v1.0.0-rc.4", 4, draft=True)]
+        self.assertEqual(self.plan("v1.0.0-rc.3", releases, prerelease="1.0.0-rc.3"),
+                         dict.fromkeys(("macos", "windows", "linux"), "v1.0.0-rc.2"))
+
+    def test_a_version_without_in_app_updates_is_skipped(self):
+        releases = [self.release("v1.0.0-rc.1", 1), self.release("v1.0.0-rc.2", 2, systems=["macos"]),
+                    self.release("v1.0.0-rc.3", 3)]
+        self.assertEqual(self.plan("v1.0.0-rc.3", releases, prerelease="1.0.0-rc.3"),
+                         {"macos": "v1.0.0-rc.2", "windows": "v1.0.0-rc.1", "linux": "v1.0.0-rc.1"})
+        self.assertEqual(self.plan("v1.0.0-rc.3", releases[2:], prerelease="1.0.0-rc.3"),
+                         {"macos": "", "windows": "", "linux": ""})
+
+    def test_a_stable_copy_is_not_expected_to_move_to_a_prerelease(self):
+        releases = [self.release("v1.0.0-rc.1", 1), self.release("v1.0.0", 2, prerelease=False),
+                    self.release("v1.1.0-alpha.1", 3)]
+        self.assertEqual(self.plan("v1.1.0-alpha.1", releases, stable="1.0.0", prerelease="1.1.0-alpha.1")["macos"],
+                         "v1.0.0-rc.1")
+        self.assertEqual(self.plan("v1.0.0", releases[:2], stable="1.0.0", prerelease="1.0.0")["macos"], "v1.0.0-rc.1")
+
+    def test_a_new_release_missing_from_its_feed_is_an_error(self):
+        releases = [self.release("v1.0.0-rc.1", 1), self.release("v1.0.0-rc.2", 2)]
+        for feeds in ({}, {"prerelease": "1.0.0-rc.1"}):
+            with self.subTest(feeds=feeds), self.assertRaisesRegex(LookupError, "not 1.0.0-rc.2"):
+                self.plan("v1.0.0-rc.2", releases, **feeds)
+        # An older release is no longer offered, so only its installers are tested.
+        self.assertEqual(set(self.plan("v1.0.0-rc.1", releases, prerelease="1.0.0-rc.2").values()), {""})
+
+    def test_an_unpublished_tag_is_an_error(self):
+        with self.assertRaisesRegex(ValueError, "not a published release"):
+            self.plan("v9.9.9", [self.release("v1.0.0", 1, prerelease=False)], stable="1.0.0")
+
+    def test_a_release_without_a_signed_update_is_an_error(self):
+        # A renamed package must not turn every update test into a silent skip.
+        releases = [self.release("v1.0.0-rc.1", 1), self.release("v1.0.0-rc.2", 2, systems=["macos", "linux"])]
+        with self.assertRaisesRegex(ValueError, "no signed update for windows"):
+            self.plan("v1.0.0-rc.2", releases, prerelease="1.0.0-rc.2")
+
+    def test_every_published_release_that_reaches_the_feed_is_checked(self):
+        job = WORKFLOW.read_text().split("\n  check:\n")[1]
+        self.assertIn("needs: [release-macos, publish]", job)
+        self.assertIn("if: needs.release-macos.outputs.notarized == 'true'", job)
+        self.assertIn("uses: ./.github/workflows/release-check.yml", job)
+        self.assertNotIn("secrets", job)
+
+    def test_the_destructive_scripts_refuse_to_run_outside_ci(self):
+        env = {key: value for key, value in os.environ.items() if key != "RUNNER_ENVIRONMENT"}
+        for script in ("macos.sh", "linux.sh"):
+            with self.subTest(script=script), tempfile.TemporaryDirectory() as directory:
+                result = subprocess.run(["bash", str(ROOT / "scripts/release-check" / script)], cwd=directory,
+                                        env={**env, "TAG": "v1.0.0", "FROM": ""}, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertEqual(list(Path(directory).iterdir()), [])
 
 
 @unittest.skipUnless(platform.system() == "Darwin", "real ad-hoc signing is macOS-only")
