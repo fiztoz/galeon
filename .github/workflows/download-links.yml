@@ -1,0 +1,82 @@
+name: Download links
+
+# Keeps the download links in README.md on the newest release. They need one fixed
+# address, and GitHub's own `releases/latest` skips prereleases, so this copies the
+# packages to the `latest` release under fixed names. release.yml calls it after
+# publishing. Run it by hand after withdrawing a release: it finds the newest one left.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: download-links
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Point the download links at the newest release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # No source checkout or dependency execution in a write-capable job.
+      #
+      # A stable release wins over a newer prerelease. Only a release with a signed
+      # macOS update counts: that one is notarized and can update itself later.
+      - name: Collect the newest release under fixed names
+        run: |
+          set -euo pipefail
+          tag=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '
+            map(select((.draft | not) and (.tag_name | startswith("v"))
+              and any(.assets[]; .name | endswith(".app.tar.gz.sig"))))
+            | (map(select(.prerelease | not)) | select(length > 0)) // .
+            | max_by(.published_at).tag_name // empty')
+          if [ -z "$tag" ]; then echo '::error::There is no notarized release to link to.'; exit 1; fi
+          echo "$tag" > tag
+          mkdir release links
+          gh release download "$tag" --dir release -p SHA256SUMS \
+            -p '*_universal.dmg' -p '*_x64-setup.exe' -p '*_amd64.AppImage' -p '*_amd64.deb'
+          # The new manifest takes its hashes from the release, so checking it also
+          # proves these are the files that were published there.
+          while read -r suffix name; do
+            mv release/*"$suffix" "links/$name"
+            awk -v suffix="$suffix" -v name="$name" \
+              'substr($2, length($2) - length(suffix) + 1) == suffix { print $1 "  " name }' \
+              release/SHA256SUMS >> links/SHA256SUMS
+          done <<'NAMES'
+          _universal.dmg Galeon-macOS.dmg
+          _x64-setup.exe Galeon-Windows-x64.exe
+          _amd64.AppImage Galeon-Linux-x64.AppImage
+          _amd64.deb Galeon-Linux-x64.deb
+          NAMES
+          [ "$(grep -c . links/SHA256SUMS)" -eq 4 ] || { echo "::error::$tag does not list all four packages in SHA256SUMS."; exit 1; }
+          (cd links && sha256sum -c SHA256SUMS)
+
+      # Replacing a file takes its link away for a few seconds.
+      - name: Replace the files behind the links
+        run: |
+          set -euo pipefail
+          tag=$(cat tag)
+          notes="Galeon ${tag#v} under fixed file names, for the download links in the README. Every new release replaces these files. See [the release]($GITHUB_SERVER_URL/$GH_REPO/releases/tag/$tag) for its notes and signatures."
+          gh release view latest >/dev/null 2>&1 ||
+            gh release create latest --prerelease --latest=false --title 'Latest download' --notes "$notes"
+          gh release upload latest links/* --clobber
+          gh release edit latest --notes "$notes"
+
+      - name: Download every link like a visitor
+        run: |
+          set -euo pipefail
+          mkdir public
+          for file in links/*; do
+            curl -fsSL --retry 5 --retry-all-errors -o "public/${file#links/}" \
+              "$GITHUB_SERVER_URL/$GH_REPO/releases/download/latest/${file#links/}"
+          done
+          cmp links/SHA256SUMS public/SHA256SUMS
+          (cd public && sha256sum -c SHA256SUMS)

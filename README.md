@@ -18,6 +18,13 @@ Rust + Tauri + React, built as a modern alternative to Cyberduck and Transmit.<b
 <strong>MIT licensed</strong> · no telemetry · no account · secrets in your OS keychain.
 </p>
 
+<p align="center">
+  <strong>Download:</strong>
+  <a href="https://github.com/fiztoz/galeon/releases/download/latest/Galeon-macOS.dmg">macOS</a> ·
+  <a href="https://github.com/fiztoz/galeon/releases/download/latest/Galeon-Windows-x64.exe">Windows</a> ·
+  Linux <a href="https://github.com/fiztoz/galeon/releases/download/latest/Galeon-Linux-x64.AppImage">AppImage</a> or <a href="https://github.com/fiztoz/galeon/releases/download/latest/Galeon-Linux-x64.deb">.deb</a>
+</p>
+
 ---
 
 **Gale** (wind at force) × **Galleon** (the heavy-cargo treasure ship): a vessel built to move heavy cargo at the speed of wind. No JVM, no Electron — cold start in under a second, under 150 MB of RAM while it works.
@@ -53,30 +60,33 @@ Rust + Tauri + React, built as a modern alternative to Cyberduck and Transmit.<b
 
 ## Install (macOS)
 
-Download the `.dmg` from [Releases](https://github.com/fiztoz/galeon/releases) and
-drag **Galeon** into **Applications**. Each release states whether it is notarized.
-If it is not, try **right-click → Open** once; if macOS still blocks the app,
-follow the [first-launch guidance](docs/RELEASE_MACOS.md#install-a-downloaded-release).
-No Apple account or Terminal workaround is required to install.
+1. [Download Galeon for macOS](https://github.com/fiztoz/galeon/releases/download/latest/Galeon-macOS.dmg) (Apple silicon and Intel).
+2. Open the `.dmg` and drag **Galeon** into **Applications**.
+3. Open Galeon and confirm once that you want to open an app from the internet.
 
-From the first notarized release on, Galeon checks GitHub once a day for a new version
-and installs it when you agree. **Settings → Updates** turns the check off.
+Galeon is notarized by Apple. It checks GitHub once a day for a new version and installs
+it when you agree; **Settings → Updates** turns the check off. Older versions are on the
+[Releases](https://github.com/fiztoz/galeon/releases) page, and some of them need the
+[first-launch guidance](docs/RELEASE_MACOS.md#install-a-downloaded-release).
 
 ## Install (Windows)
 
-Download the `.exe` installer from [Releases](https://github.com/fiztoz/galeon/releases)
+[Download the installer](https://github.com/fiztoz/galeon/releases/download/latest/Galeon-Windows-x64.exe) (64-bit)
 and run it. Windows builds are **unsigned**, so SmartScreen may warn on first run —
-choose **More info → Run anyway** only if you trust the download, and verify the
-`SHA256SUMS` file published alongside the installer.
+choose **More info → Run anyway** only if you trust the download, and verify it against
+[`SHA256SUMS`](https://github.com/fiztoz/galeon/releases/download/latest/SHA256SUMS).
 
 Versions after 1.0.0-alpha.14 update themselves like the macOS app.
 
 ## Install (Linux)
 
-Download the `.deb` (Debian/Ubuntu: `sudo apt install ./Galeon_*.deb`) or the
-AppImage (`chmod +x` then run) from [Releases](https://github.com/fiztoz/galeon/releases).
-Linux bundles are **unsigned**. Verify `SHA256SUMS` the same way as the other
-artifacts.
+Both are 64-bit (x86-64):
+
+- [`.deb`](https://github.com/fiztoz/galeon/releases/download/latest/Galeon-Linux-x64.deb) for Debian and Ubuntu: `sudo apt install ./Galeon-Linux-x64.deb`
+- [AppImage](https://github.com/fiztoz/galeon/releases/download/latest/Galeon-Linux-x64.AppImage) for other distributions: `chmod +x Galeon-Linux-x64.AppImage`, then run it
+
+Linux bundles are **unsigned**. Verify them against
+[`SHA256SUMS`](https://github.com/fiztoz/galeon/releases/download/latest/SHA256SUMS).
 
 AppImages after 1.0.0-alpha.14 update themselves like the macOS app, if you keep the file
 in a folder you can change. For the `.deb`, download each new version.

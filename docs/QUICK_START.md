@@ -4,26 +4,26 @@ Get from install to your first connection in a few minutes.
 
 ## Install (downloaded `.dmg`)
 
-Download the `.dmg` from [GitHub Releases](https://github.com/fiztoz/galeon/releases).
-Each release says whether it is **notarized**.
+Download [the newest version for macOS](https://github.com/fiztoz/galeon/releases/download/latest/Galeon-macOS.dmg).
+It is notarized by Apple.
 
 1. Open the DMG and drag **Galeon** to **Applications**.
-2. Open it. A notarized build asks for one confirmation. If the release says **not
-   notarized**, Gatekeeper can block it: in **Applications**, try **right-click** Galeon → **Open** → confirm **Open**.
-   If still blocked, after that attempt use **System Settings → Privacy & Security
-   → Open Anyway**, only if you trust this download. Never disable Gatekeeper.
-3. After that, normal double-click usually works for **this** install. A new build
-   may need approval again. See the [release guide](RELEASE_MACOS.md).
+2. Open it and confirm once that you want to open an app from the internet.
+
+Older versions are on the [Releases](https://github.com/fiztoz/galeon/releases) page. Each
+one says whether it is notarized; if not, follow the
+[release guide](RELEASE_MACOS.md#install-a-downloaded-release) for its first launch.
 
 Galeon looks for a new version once a day and offers to install it. You can also use
 **Check for Updates…** in the **Galeon** menu (macOS) or the **Help** menu (Windows,
 Linux), or turn the daily check off in **Settings → Updates**. Versions up to
 1.0.0-alpha.11 on macOS, and 1.0.0-alpha.14 on Windows and Linux, have no updater, so
-replace those by hand once. The Linux `.deb` has none either: download each new version
-from the same page.
+replace those by hand once. The Linux `.deb` has none either: download each new version.
 
-Windows and Linux installers are on the same [Releases](https://github.com/fiztoz/galeon/releases)
-page (unsigned NSIS `.exe`, `.deb`, AppImage). See the README install sections.
+For Windows and Linux, download the [Windows installer](https://github.com/fiztoz/galeon/releases/download/latest/Galeon-Windows-x64.exe),
+the [AppImage](https://github.com/fiztoz/galeon/releases/download/latest/Galeon-Linux-x64.AppImage)
+or the [`.deb`](https://github.com/fiztoz/galeon/releases/download/latest/Galeon-Linux-x64.deb).
+They are unsigned; see the [README install sections](../README.md#install-windows).
 
 ## First launch
 

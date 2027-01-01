@@ -661,6 +661,15 @@ jobs:
             gh release upload update-feed "${feeds[@]}" --clobber
           fi
 
+  # Separate from `publish`, so a failed copy never holds back in-app updates.
+  links:
+    name: Update the download links
+    needs: [release-macos, publish]
+    if: needs.release-macos.outputs.notarized == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/download-links.yml
+
   # The release is already public here, so a failure is a warning to act on, not a
   # gate. Re-run only this job's failures; the builds do not need to run again.
   check:
