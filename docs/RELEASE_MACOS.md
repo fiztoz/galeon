@@ -48,8 +48,26 @@ Gatekeeper or bypass a malware/damaged-app warning. See
    `SHA256SUMS`, and records the **checked-out commit**, not the workflow dispatch
    commit. Alpha/beta/RC tags become GitHub prereleases and do not replace the
    latest stable release. A notarized build then updates the in-app update feed.
-6. Test the downloaded installer on a clean Mac. CI signature verification is not
-   a substitute for testing Gatekeeper and the first-connect experience.
+6. Wait for **Check the published release**, the last job of the same run. On fresh
+   GitHub machines it downloads the public files, installs and opens Galeon, then lets
+   the version before it update itself: on macOS (Apple silicon and Intel, through
+   Gatekeeper), Windows and Linux. Screenshots are attached to the run.
+7. Connect to real storage once with the new version. The check stops at the welcome
+   screen and never signs in to anything.
+
+**If the check fails,** the release is already public and installed copies are being
+offered it. Read the failed line and its screenshot first:
+
+- *A job was cancelled before its first step*: GitHub had no free machine. Use
+  **Re-run failed jobs**.
+- *The scripted drag missed*: only a warning. The test copied the app instead.
+- *Anything else*: treat the release as broken until you know better, and fix it with a
+  new version. Installed copies only ever move forward, so the next release also
+  rescues anyone who took this one, as long as its updater still works.
+
+To test a published release again, use **Release check → Run workflow** with its tag.
+The scripts in `scripts/release-check/` delete Galeon and its data, so they refuse to
+run anywhere but on a GitHub machine.
 
 A manual **Release → Run workflow** rebuilds an **existing** tag. It does not create
 a tag or change the repository's visibility. Rebuilding replaces that tag's release

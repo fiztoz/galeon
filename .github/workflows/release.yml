@@ -660,3 +660,13 @@ jobs:
           else
             gh release upload update-feed "${feeds[@]}" --clobber
           fi
+
+  # The release is already public here, so a failure is a warning to act on, not a
+  # gate. Re-run only this job's failures; the builds do not need to run again.
+  check:
+    name: Check the published release
+    needs: [release-macos, publish]
+    if: needs.release-macos.outputs.notarized == 'true'
+    uses: ./.github/workflows/release-check.yml
+    with:
+      tag: ${{ needs.release-macos.outputs.tag }}

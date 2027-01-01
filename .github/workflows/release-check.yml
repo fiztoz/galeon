@@ -1,0 +1,111 @@
+name: Release check
+
+# Tests the public files of a release the way people meet them: a new install, then
+# an in-app update from the version before. release.yml calls it after publishing;
+# run it by hand to test a release again. It only reads, so a failure changes nothing:
+# the release stays public and the feed still offers it (docs/RELEASE_MACOS.md).
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Published release tag, e.g. v1.0.0-alpha.15'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Choose the versions to test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      macos: ${{ steps.plan.outputs.macos }}
+      windows: ${{ steps.plan.outputs.windows }}
+      linux: ${{ steps.plan.outputs.linux }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: python3 scripts/release-check/plan.py "$TAG"
+
+  macos:
+    name: macOS (${{ matrix.os }})
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install, open and update Galeon
+        env:
+          TAG: ${{ inputs.tag }}
+          FROM: ${{ needs.plan.outputs.macos }}
+        run: bash scripts/release-check/macos.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: release-check-${{ matrix.os }}
+          path: screenshots
+
+  windows:
+    name: Windows
+    needs: plan
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install, open and update Galeon
+        shell: powershell
+        env:
+          TAG: ${{ inputs.tag }}
+          FROM: ${{ needs.plan.outputs.windows }}
+        run: .\scripts\release-check\windows.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: release-check-windows
+          path: screenshots
+
+  linux:
+    name: Linux
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install a virtual screen
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -o Acquire::Retries=3 -qqy \
+            xvfb xdotool openbox imagemagick libfuse2t64 at-spi2-core python3-gi gir1.2-atspi-2.0
+      - name: Install, open and update Galeon
+        env:
+          TAG: ${{ inputs.tag }}
+          FROM: ${{ needs.plan.outputs.linux }}
+        run: dbus-run-session -- bash scripts/release-check/linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: release-check-linux
+          path: screenshots
