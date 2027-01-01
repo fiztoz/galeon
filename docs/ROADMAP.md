@@ -122,8 +122,10 @@ Stability and UX good enough to publish.
   under OFL in `public/fonts/`; CSP now allows no external host at all
 - ✅ Native macOS smoke pass (2026-09-17): a local debug app bundle loaded the
   embedded UI, connected to MinIO through real IPC, and uploaded/downloaded a
-  fixture with identical SHA-256. Fresh-install Windows/Linux checks remain open;
-  see [TEST_INFRA.md](TEST_INFRA.md).
+  fixture with identical SHA-256. Since 1.0.0-alpha.15 the release check installs and
+  opens each notarized release on fresh macOS, Windows and Linux machines. A real
+  transfer from a fresh install on Windows and Linux remains open; see
+  [TEST_INFRA.md](TEST_INFRA.md).
 - ✅ Drag **between** the panes (1.0.0-alpha.4). In-app drags use custom MIME types
   (`application/x-galeon-local-paths` / `application/x-galeon-remote-keys`); drop
   targets only `preventDefault` when that MIME is present, so Finder/Explorer OS
@@ -138,7 +140,7 @@ and the repo states its install friction honestly.
 The public repo and CI releases already exist; what is left here is removing the
 install friction, not opening the doors.
 
-- **Developer ID** sign + **notarize** + staple macOS `.dmg` (Gatekeeper clean) — opt into `MACOS_SIGNING_MODE=developer-id` with the documented secrets
+- ✅ **Developer ID** sign + **notarize** + staple macOS `.dmg` (Gatekeeper clean) — the app since 1.0.0-alpha.12, the `.dmg` itself since 1.0.0-alpha.13
 - One stable public download name/link + short install copy (download → open → Applications → launch)
 - ✅ **In-app updates** on macOS, Windows and the Linux AppImage (`tauri-plugin-updater`) from public release assets, no PAT in the app
 - Windows `.msi` if an MSI is still wanted (NSIS `.exe` already ships); Linux `.deb` / AppImage already ship from CI as of 1.0.0-alpha.4
