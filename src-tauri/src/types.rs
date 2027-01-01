@@ -220,8 +220,8 @@ pub(crate) fn transfer_error_payload(
     }
 }
 
-/// Payload of `transfer-verifying` and `transfer-complete`. These used to be
-/// the bare remote key, which made two transfers of one key indistinguishable.
+/// Payload of `transfer-verifying`, and part of `transfer-complete`. These used
+/// to be the bare remote key, which made two transfers of one key indistinguishable.
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct TransferStepPayload {
@@ -238,6 +238,30 @@ pub(crate) fn transfer_step_payload(
     TransferStepPayload {
         id: transfer_id_of(control),
         remote_key: remote_key.to_string(),
+    }
+}
+
+/// Payload of `transfer-complete`: the step plus where the file landed, so a
+/// file pane can tell whether the folder it shows has changed.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferCompletePayload {
+    #[serde(flatten)]
+    pub step: TransferStepPayload,
+    pub local_path: String,
+    pub direction: String,
+}
+
+pub(crate) fn transfer_complete_payload(
+    control: &Option<TransferControl>,
+    remote_key: &str,
+    local_path: &str,
+    direction: &str,
+) -> TransferCompletePayload {
+    TransferCompletePayload {
+        step: transfer_step_payload(control, remote_key),
+        local_path: local_path.to_string(),
+        direction: direction.to_string(),
     }
 }
 
@@ -353,6 +377,21 @@ mod transfer_payload_tests {
             paused: Arc::new(AtomicBool::new(false)),
             resume_notify: Arc::new(tokio::sync::Notify::new()),
         })
+    }
+
+    #[test]
+    fn a_completed_transfer_says_which_file_changed() {
+        let payload =
+            transfer_complete_payload(&control("t-1"), "docs/a.txt", "/home/u/a.txt", "upload");
+        assert_eq!(
+            serde_json::to_value(payload).unwrap(),
+            serde_json::json!({
+                "id": "t-1",
+                "remoteKey": "docs/a.txt",
+                "localPath": "/home/u/a.txt",
+                "direction": "upload",
+            })
+        );
     }
 
     #[test]

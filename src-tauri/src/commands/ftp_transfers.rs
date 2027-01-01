@@ -149,7 +149,7 @@ pub(crate) async fn perform_ftp_download(
 
     let _ = app_handle.emit(
         "transfer-complete",
-        transfer_step_payload(&control, &remote_key),
+        transfer_complete_payload(&control, &remote_key, &local_path, "download"),
     );
 
     Ok(())
@@ -218,7 +218,7 @@ pub(crate) async fn perform_ftp_upload(
 
     let _ = app_handle.emit(
         "transfer-complete",
-        transfer_step_payload(&control, &remote_key),
+        transfer_complete_payload(&control, &remote_key, &local_path, "upload"),
     );
 
     Ok(())

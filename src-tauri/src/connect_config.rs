@@ -17,7 +17,7 @@ pub(crate) fn build_s3_session_config_parts(
     }
     Ok(s3_metadata::S3SessionConfig {
         bucket,
-        region: region.unwrap_or_else(|| "us-east-1".to_string()),
+        region: region.unwrap_or_else(|| s3_connect::FALLBACK_S3_REGION.to_string()),
         endpoint,
         access_key_id: access_key,
         secret_access_key: secret_key,

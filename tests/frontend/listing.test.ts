@@ -76,3 +76,21 @@ test('filtering and folder-size sorting retain visible row order', () => {
   hook.setSearchQuery('folder'); hook=render(); expect(hook.filteredObjects.map(o=>o.fullKey)).toEqual(['z/','a/']);
   harness.unmount();
 });
+
+test('a quiet refresh never hides the rows, even when it fails', async () => {
+  const render = () => harness.render(() => useObjectListing('test'));
+  let hook = render();
+  const at = requests.length;
+  const first = hook.fetchDirectory('docs/');
+  requests[at].resolve(listing([{name:'a',fullKey:'docs/a'}])); await first; hook = render();
+
+  const second = hook.fetchDirectory('docs/', true); hook = render();
+  expect(hook.loading).toBe(false);
+  requests[at + 1].resolve(listing([{name:'a',fullKey:'docs/a'},{name:'b',fullKey:'docs/b'}])); await second; hook = render();
+  expect(hook.objects).toHaveLength(2);
+
+  const third = hook.fetchDirectory('docs/', true);
+  requests[at + 2].reject('offline'); await third; hook = render();
+  expect(hook.objects).toHaveLength(2); expect(hook.error).toBe(''); expect(hook.listFailed).toBe(false);
+  harness.unmount();
+});

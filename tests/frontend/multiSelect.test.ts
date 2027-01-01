@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import { hookHarness } from './harness';
 const harness = hookHarness();
-const { useMultiSelect, applySelection } = await import('../../src/hooks/useMultiSelect');
+const { useMultiSelect, applySelection, followRow } = await import('../../src/hooks/useMultiSelect');
 
 test('a plain click replaces the selection instead of toggling it', () => {
   const visible = ['z', 'filtered-third', 'a'].map(fullKey => ({fullKey}));
@@ -85,4 +85,23 @@ test('applySelection replaces on a plain gesture', () => {
   const result = applySelection(new Set(['a', 'b']), 0, items, 'b', 1, {});
   expect([...result.selected]).toEqual(['b']);
   expect(result.anchor).toBe(1);
+});
+
+test('the cursor and the anchor stay on their file when a refresh adds one above', () => {
+  const rows = (...keys: string[]) => keys.map(fullKey => ({fullKey}));
+  let visible = rows('b', 'c', 'd');
+  const render = () => harness.render(() => useMultiSelect(visible));
+  let hook = render();
+  hook.handleSelectItem('c', 1); hook = render();
+  visible = rows('a', 'b', 'c', 'd'); render(); hook = render();
+  expect(hook.cursorIndex).toBe(2);
+  expect(hook.lastSelectedIndex).toBe(2);
+  expect([...hook.selectedItems]).toEqual(['c']);
+  harness.unmount();
+});
+
+test('the cursor keeps its position when its file is gone', () => {
+  const rows = (...keys: string[]) => keys.map(fullKey => ({fullKey}));
+  expect(followRow(1, rows('a', 'b', 'c'), rows('a', 'c'))).toBe(1);
+  expect(followRow(null, rows('a'), rows('b'))).toBeNull();
 });
