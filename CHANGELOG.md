@@ -1,4 +1,9 @@
-## [Unreleased]
+## [1.0.0-alpha.16] - 2027-01-02
+
+### Added
+
+- **Download links that always lead to the newest version.** They are at the top of the
+  README, one for each system.
 
 ### Fixed
 
@@ -11,6 +16,11 @@
   ten minutes, even after a refresh.
 - **"Calculating bucket total…" no longer runs forever** when the server answers very
   quickly.
+
+### Security
+
+- Update `zbus` to 5.19.3 in the Linux build, addressing RUSTSEC-2026-0752 (a deadlock
+  could stop a program that offers a D-Bus service from answering).
 
 ## [1.0.0-alpha.15] - 2026-12-31
 
