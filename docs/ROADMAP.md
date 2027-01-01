@@ -28,7 +28,7 @@ the artifact doesn't change that. Whenever a release is not notarized, its copy
 explains the per-app Gatekeeper approval flow in [RELEASE_MACOS.md](RELEASE_MACOS.md),
 rather than implying a store-grade install.
 
-Install story: download the `.dmg` from Releases → drag Galeon to Applications →
+Install story: download the `.dmg` from the README link → drag Galeon to Applications →
 open it (**right-click → Open** the first time if the build is not notarized) →
 later versions install from inside the app, once a notarized version is installed.
 
@@ -141,7 +141,7 @@ The public repo and CI releases already exist; what is left here is removing the
 install friction, not opening the doors.
 
 - ✅ **Developer ID** sign + **notarize** + staple macOS `.dmg` (Gatekeeper clean) — the app since 1.0.0-alpha.12, the `.dmg` itself since 1.0.0-alpha.13
-- One stable public download name/link + short install copy (download → open → Applications → launch)
+- ✅ One stable public download link per system + short install copy (download → open → Applications → launch), kept on the newest release by CI
 - ✅ **In-app updates** on macOS, Windows and the Linux AppImage (`tauri-plugin-updater`) from public release assets, no PAT in the app
 - Windows `.msi` if an MSI is still wanted (NSIS `.exe` already ships); Linux `.deb` / AppImage already ship from CI as of 1.0.0-alpha.4
 - Docs site; i18n scaffolding

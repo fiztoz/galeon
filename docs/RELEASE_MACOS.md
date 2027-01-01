@@ -8,7 +8,8 @@ copies through [in-app updates](#in-app-updates).
 
 ## Install a downloaded release
 
-1. Download the `.dmg` from [Releases](https://github.com/fiztoz/galeon/releases).
+1. Download [the newest `.dmg`](https://github.com/fiztoz/galeon/releases/download/latest/Galeon-macOS.dmg),
+   or an older one from [Releases](https://github.com/fiztoz/galeon/releases).
 2. Open it and drag **Galeon** into **Applications**.
 3. Open Galeon. A **notarized** build asks for one confirmation and nothing else.
    For an unnotarized build, try **right-click Galeon → Open** once. If macOS still
@@ -47,7 +48,8 @@ Gatekeeper or bypass a malware/damaged-app warning. See
 5. CI verifies the macOS app's signature and the DMG's window layout, publishes every artifact plus one
    `SHA256SUMS`, and records the **checked-out commit**, not the workflow dispatch
    commit. Alpha/beta/RC tags become GitHub prereleases and do not replace the
-   latest stable release. A notarized build then updates the in-app update feed.
+   latest stable release. A notarized build then updates the in-app update feed and the
+   [download links](#download-links).
 6. Wait for **Check the published release**, the last job of the same run. On fresh
    GitHub machines it downloads the public files, installs and opens Galeon, then lets
    the version before it update itself: on macOS (Apple silicon and Intel, through
@@ -183,6 +185,21 @@ because it skips prereleases.
   running the installer closes the app. An AppImage is replaced in place and keeps its
   file name, even when that name contains the old version.
 
+## Download links
+
+The README links to fixed file names on the `latest` release, so they never change:
+`Galeon-macOS.dmg`, `Galeon-Windows-x64.exe`, `Galeon-Linux-x64.AppImage`,
+`Galeon-Linux-x64.deb` and a `SHA256SUMS` for those names.
+
+`.github/workflows/download-links.yml` copies them there after every notarized release,
+then downloads each public link and checks it. It picks the newest stable release, or the
+newest prerelease while there is no stable one. It creates the `latest` release if it is
+missing.
+
+- **After withdrawing a release,** delete it or turn it back into a draft, then use
+  **Download links → Run workflow**. The links go back to the newest release left.
+- Other sites link to these addresses. Keep the `latest` release and its file names.
+
 ## GitHub repository safeguards
 
 Completed when the repository went public (verified 2026-09-09):
@@ -191,8 +208,8 @@ Completed when the repository went public (verified 2026-09-09):
   weekly Actions, Cargo, and Bun updates on the default branch (minor/patch grouped,
   majors solo).
 - Release workflow permissions default to `contents: read`. Only the isolated
-  publication job requests `contents: write`, with no source checkout or dependency
-  execution in the write-capable job.
+  publication and download-link jobs request `contents: write`, with no source checkout
+  or dependency execution in a write-capable job.
 - CI runs the clean, redacted Gitleaks history scan. `.gitignore` prevents
   common accidental additions but is not a substitute for scanning/review.
 - Private vulnerability reporting is on, as promised in `SECURITY.md`.

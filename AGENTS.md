@@ -264,6 +264,8 @@ notice, change `scripts/release-check/` too.
   for an ad-hoc one. The feed URLs and the updater public key are compiled into every
   installed copy, so changing either strands existing users. A `.deb` belongs to the
   package manager and stays a manual download.
+- **The README download links are fixed names on the `latest` release**, refreshed by
+  `download-links.yml`. Renaming a bundle or one of those files breaks them.
 - **On Windows, installing an update closes the app.** Download first and install only
   from the restart the user agreed to (`app_update::restart`).
 - "Allow once" on one machine does **not** make every future build frictionless

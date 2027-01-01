@@ -1,11 +1,13 @@
 """Release-policy regressions; no Apple keychains, network, or real signing needed."""
 import base64
+import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path
 import platform
 import plistlib
+import re
 import shutil
 import struct
 import subprocess
@@ -27,11 +29,12 @@ METADATA = load_script("release-metadata")
 UPDATE_SIGNATURE = load_script("verify-update-signature")
 RELEASE_CHECK = load_script("release-check/plan")
 WORKFLOW = ROOT / ".github/workflows/release.yml"
+DOWNLOAD_LINKS = ROOT / ".github/workflows/download-links.yml"
 
 
-def step_script(name):
-    """The shell of the first release.yml step whose name starts with `name`."""
-    workflow = WORKFLOW.read_text()
+def step_script(name, path=WORKFLOW):
+    """The shell of the first step in a workflow whose name starts with `name`."""
+    workflow = path.read_text()
     start = workflow.index("        run: |\n", workflow.index(f"      - name: {name}")) + len("        run: |\n")
     lines = []
     for line in workflow[start:].splitlines():
@@ -418,6 +421,133 @@ class ReleaseCheckTests(unittest.TestCase):
                                         env={**env, "TAG": "v1.0.0", "FROM": ""}, capture_output=True, text=True, timeout=10)
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                 self.assertEqual(list(Path(directory).iterdir()), [])
+
+
+class DownloadLinksTests(unittest.TestCase):
+    """The README links are the front door: always the newest good release, never a mix."""
+
+    PACKAGES = {"_universal.dmg": "Galeon-macOS.dmg", "_x64-setup.exe": "Galeon-Windows-x64.exe",
+                "_amd64.AppImage": "Galeon-Linux-x64.AppImage", "_amd64.deb": "Galeon-Linux-x64.deb"}
+
+    def release(self, tag, month, prerelease=True, draft=False, notarized=True):
+        names = [f"Galeon_{tag[1:]}{suffix}" for suffix in self.PACKAGES]
+        names += [f"Galeon_{tag[1:]}_universal.app.tar.gz"] + [f"Galeon_{tag[1:]}_universal.app.tar.gz.sig"] * notarized
+        return {"tag_name": tag, "draft": draft, "prerelease": prerelease,
+                "published_at": f"2027-{month:02}-01T00:00:00Z", "assets": [{"name": name} for name in names]}
+
+    def update(self, releases, damage=lambda folder: None, latest_exists=True):
+        """Run the real workflow steps against a fake `gh`; return the result and the new link files."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for folder in ("bin", "latest", "published"):
+                (root / folder).mkdir()
+            (root / "releases.json").write_text(json.dumps(releases))
+            for release in releases:
+                folder = root / "published" / release["tag_name"]
+                folder.mkdir()
+                lines = []
+                for asset in release["assets"]:
+                    content = f"{release['tag_name']} {asset['name']}".encode()
+                    (folder / asset["name"]).write_bytes(content)
+                    if not asset["name"].endswith(".sig"):
+                        # Windows writes its line in binary mode, with `*`.
+                        mode = "*" if asset["name"].endswith(".exe") else " "
+                        lines.append(f"{hashlib.sha256(content).hexdigest()} {mode}./{asset['name']}\n")
+                (folder / "SHA256SUMS").write_text("".join(lines))
+                damage(folder)
+            gh = root / "bin/gh"
+            gh.write_text('''#!/bin/bash
+case "$1 $2" in
+  "api repos/example/galeon/releases?per_page=100") exec jq -r "$4" releases.json ;;
+  "release download")
+    from=published/$3 to=$5; shift 5
+    while [ $# -gt 0 ]; do cp "$from"/$2 "$to/" || exit 1; shift 2; done ;;
+  "release view") [ "$3" = latest ] && [ "$LATEST_EXISTS" = True ] ;;
+  "release create") [ "$3 $4 $5" = "latest --prerelease --latest=false" ] && touch created ;;
+  "release upload")
+    [ "$3" = latest ] || exit 98
+    shift 3
+    for file in "$@"; do [ "$file" = --clobber ] || cp "$file" latest/; done ;;
+  "release edit") [ "$3" = latest ] && printf %s "$5" > notes ;;
+  *) exit 99 ;;
+esac
+''')
+            gh.chmod(0o700)
+            env = {**os.environ, "PATH": f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}", "GH_REPO": "example/galeon",
+                   "GITHUB_SERVER_URL": "https://github.com", "LATEST_EXISTS": str(latest_exists)}
+            for step in ("Collect the newest release", "Replace the files"):
+                result = subprocess.run(["bash", "-c", step_script(step, DOWNLOAD_LINKS)],
+                                        cwd=root, env=env, capture_output=True, text=True, timeout=10)
+                if result.returncode != 0:
+                    break
+            self.assertEqual((root / "created").exists(), result.returncode == 0 and not latest_exists)
+            if (root / "notes").exists():
+                self.assertIn(f"/releases/tag/{(root / 'tag').read_text().strip()})", (root / "notes").read_text())
+            return result, {path.name: path.read_text() for path in (root / "latest").iterdir()}
+
+    def assert_links_to(self, tag, releases, **options):
+        result, files = self.update(releases, **options)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        manifest = files.pop("SHA256SUMS")
+        self.assertEqual(files, {name: f"{tag} Galeon_{tag[1:]}{suffix}" for suffix, name in self.PACKAGES.items()})
+        self.assertEqual(manifest, "".join(
+            f"{hashlib.sha256(content.encode()).hexdigest()}  {name}\n"
+            for name, content in ((name, files[name]) for name in self.PACKAGES.values())))
+
+    def test_the_newest_prerelease_is_linked_until_there_is_a_stable_one(self):
+        self.assert_links_to("v1.0.0-rc.2", [self.release("v1.0.0-rc.1", 1), self.release("v1.0.0-rc.2", 2)])
+
+    def test_new_users_get_the_stable_release_over_a_newer_prerelease(self):
+        self.assert_links_to("v1.0.1", [
+            self.release("v1.1.0-alpha.1", 4), self.release("v1.0.1", 3, prerelease=False),
+            self.release("v1.0.0", 2, prerelease=False)])
+
+    def test_releases_people_should_not_get_are_skipped(self):
+        self.assert_links_to("v1.0.0-rc.1", [
+            self.release("v1.0.0-rc.1", 1), self.release("v1.0.0-rc.2", 2, draft=True),
+            self.release("v1.0.0-rc.3", 3, notarized=False),
+            {**self.release("latest", 9), "assets": [{"name": "Galeon-macOS.dmg"}]},
+            {**self.release("update-feed", 9), "assets": []}])
+
+    def test_the_fixed_release_is_created_once(self):
+        self.assert_links_to("v1.0.0-rc.1", [self.release("v1.0.0-rc.1", 1)], latest_exists=False)
+
+    def test_a_bad_release_leaves_the_links_alone(self):
+        def unlisted(folder):
+            manifest = folder / "SHA256SUMS"
+            lines = manifest.read_text().splitlines(keepends=True)
+            manifest.write_text("".join(line for line in lines if not line.endswith(".deb\n")))
+
+        damages = {
+            "changed file": lambda folder: next(folder.glob("*.exe")).write_text("changed"),
+            "missing file": lambda folder: next(folder.glob("*.AppImage")).unlink(),
+            "file without a checksum": unlisted}
+        for name, damage in damages.items():
+            with self.subTest(name):
+                result, files = self.update([self.release("v1.0.0-rc.1", 1)], damage)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(files, {})
+
+    def test_nothing_to_link_to_is_an_error(self):
+        result, files = self.update([self.release("v1.0.0-rc.1", 1, notarized=False)])
+        self.assertIn("no notarized release", result.stdout)
+        self.assertEqual((result.returncode, files), (1, {}))
+
+    def test_every_documented_link_exists(self):
+        names = {*self.PACKAGES.values(), "SHA256SUMS"}
+        linked = set()
+        for document in (ROOT / "README.md", *(ROOT / "docs").glob("*.md")):
+            found = re.findall(r"github\.com/fiztoz/galeon/releases/download/latest/([\w.-]*)", document.read_text())
+            self.assertLessEqual(set(found), names, document.name)
+            linked.update(found)
+        self.assertEqual(linked, names)
+
+    def test_every_notarized_release_updates_the_links(self):
+        job = WORKFLOW.read_text().split("\n  links:\n")[1].split("\n  check:\n")[0]
+        self.assertIn("needs: [release-macos, publish]", job)
+        self.assertIn("if: needs.release-macos.outputs.notarized == 'true'", job)
+        self.assertIn("uses: ./.github/workflows/download-links.yml", job)
+        self.assertNotIn("secrets", job)
 
 
 @unittest.skipUnless(platform.system() == "Darwin", "real ad-hoc signing is macOS-only")
