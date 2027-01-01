@@ -123,8 +123,10 @@ cannot validate native dialogs, credential reads, or IPC.
    the native file picker, then download it under a different name.
 3. Compare the original and downloaded bytes (or SHA-256 hashes). Confirm both
    transfers complete, then restart the app and check the queue and profile.
-4. Repeat on each supported OS using the CI-produced installer in a fresh user
-   environment before declaring fresh-install coverage.
+
+On each supported OS, **Check the published release** repeats an S3 upload and download
+with the public installer on a fresh machine ([release guide](RELEASE_MACOS.md#release-checklist)).
+Everything else here, such as native dialogs and restarting with a queue, stays manual.
 
 On 2026-09-17, the macOS local debug bundle passed profile loading, connection,
 listing, and a 3,200-byte native-dialog round trip with matching SHA-256. The

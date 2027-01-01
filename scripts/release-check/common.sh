@@ -43,9 +43,40 @@ settle() { sleep 3; }
 # Ends as soon as the download is ready or refused; the next check says which.
 finished_downloading() { shows 'Restart now' || shows 'Try again'; }
 
-# A used copy: past the welcome screen, so it looks for updates when it opens.
+# used_settings DATA [FOLDER]: a used copy, past the welcome screen, so it looks for
+# updates when it opens. With FOLDER, those files are listed beside the remote ones.
 used_settings() {
   mkdir -p "$1"
-  echo '{"onboardingComplete":true,"theme":"dark","createdAtMs":1,"updatedAtMs":1}' > "$1/app_settings.json"
+  echo '{"onboardingComplete":true,"theme":"dark","createdAtMs":1,"updatedAtMs":1'"${2:+,\"dualPaneEnabled\":true,\"localPanePath\":\"$2\"}"'}' > "$1/app_settings.json"
+}
+
+# Send a file to the server from storage.sh and fetch it back, in an open Galeon whose
+# local pane shows $LOCAL. Compares the files themselves, not what Galeon says.
+LOCAL=$PWD/storage/local
+FILE=galeon-transfer.bin
+sha256() { shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1; }
+same_file() { [ -n "$(sha256 "$1")" ] && [ "$(sha256 "$1")" = "$(sha256 "$2")" ]; }
+transfer() {
+  check 'The connection form appears' within 120 shows 'Secret access key' || return
+  ui fill galeon s3-region us-east-1 s3-bucket galeon-test s3-endpoint http://127.0.0.1:9000 \
+    s3-access-key galeon s3-secret-key galeon-dev-secret
+  ui press galeon Connect
+  check 'It connects to an S3 server' within 120 shows 'Upload selected' || return
+  ui press galeon "Select $FILE"
+  ui press galeon 'Upload selected'
+  check 'A 20 MB upload arrives unchanged' within 90 same_file "$LOCAL/$FILE" "storage/server/galeon-test/$FILE" || return
+  mv "$LOCAL/$FILE" storage/sent.bin
+  # Neither pane updates itself. Once both have, only the server still lists the file.
+  ui press galeon 'Refresh files' all; settle
+  ui press galeon "Select $FILE"
+  ui press galeon Download
+  check 'Downloading it again gives the same file' within 90 same_file storage/sent.bin "$LOCAL/$FILE"
+}
+# transfer_check SCREENSHOT
+transfer_check() {
+  local before=$FAILED; FAILED=0
+  transfer; shot "$1"
+  [ "$FAILED" = 0 ] || { ui read galeon; tail -20 storage/server.log; }
+  [ "$FAILED" = 1 ] || FAILED=$before
 }
 kept_settings() { grep -Eq '"onboardingComplete": *true' "$1/app_settings.json"; }

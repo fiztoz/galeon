@@ -413,6 +413,30 @@ class ReleaseCheckTests(unittest.TestCase):
         self.assertIn("uses: ./.github/workflows/release-check.yml", job)
         self.assertNotIn("secrets", job)
 
+    def test_the_transfer_check_uses_controls_the_app_has(self):
+        # A rename would otherwise only show up after a release is public.
+        source = "".join(path.read_text() for path in (ROOT / "src").rglob("*.tsx"))
+        scripts = [(ROOT / "scripts/release-check" / name).read_text() for name in ("common.sh", "windows.ps1")]
+        fields = [set(re.findall(r"\bs3-[a-z-]+", script)) for script in scripts]
+        self.assertEqual(fields, [{"s3-region", "s3-bucket", "s3-endpoint", "s3-access-key", "s3-secret-key"}] * 2)
+        for control in [f'id="{field}"' for field in fields[0]] + [
+                '"Secret access key"', "'Connect'", ">Upload selected<", '"Refresh files"', ">Download<"]:
+            self.assertIn(control, source)
+        for script in scripts:
+            for label in ("Connect", "Upload selected", "Refresh files", "Download", "Select $"):
+                self.assertRegex(script, rf"""(?i)press (galeon )?['"]?{re.escape(label)}""")
+
+    def test_the_transfer_check_notices_a_changed_or_missing_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for name, content in {"sent": "abc", "same": "abc", "changed": "abd", "empty": ""}.items():
+                (Path(directory) / name).write_text(content)
+            script = f'. "{ROOT}/scripts/release-check/common.sh"; same_file "$1" "$2"'
+            for received, expected in {"same": 0, "changed": 1, "empty": 1, "missing": 1}.items():
+                with self.subTest(received):
+                    result = subprocess.run(["bash", "-c", script, "check", "sent", received], cwd=directory, timeout=10,
+                                            env={**os.environ, "TAG": "v1.0.0", "RUNNER_ENVIRONMENT": "github-hosted"})
+                    self.assertEqual(result.returncode, expected)
+
     def test_the_destructive_scripts_refuse_to_run_outside_ci(self):
         env = {key: value for key, value in os.environ.items() if key != "RUNNER_ENVIRONMENT"}
         for script in ("macos.sh", "linux.sh"):

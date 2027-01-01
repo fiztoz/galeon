@@ -1,6 +1,7 @@
 // Operate a Mac app through Accessibility, by the words on screen.
 //   ui.js read PROCESS               print every visible text
-//   ui.js press PROCESS BUTTON       click a button by its label
+//   ui.js press PROCESS LABEL [all]  click the first button or checkbox with a label, or all
+//   ui.js fill PROCESS ID TEXT ...   type into text fields of a page, by HTML id
 //   ui.js drag PROCESS WINDOW X Y X Y  drag between two points in a window
 ObjC.import('CoreGraphics');
 const events = Application('System Events');
@@ -30,13 +31,31 @@ function run([command, name, ...rest]) {
     return [...new Set([...walk(process)].flatMap(labels))].join('\n');
   }
   if (command === 'press') {
+    const found = [];
     for (const element of walk(process)) {
-      if (attempt(() => element.role()) === 'AXButton' && labels(element).includes(rest[0])) {
-        element.actions.byName('AXPress').perform();
-        return `pressed ${rest[0]}`;
-      }
+      if (!['AXButton', 'AXCheckBox'].includes(attempt(() => element.role())) || !labels(element).includes(rest[0])) continue;
+      found.push(element);
+      if (rest[1] !== 'all') break;
     }
-    throw new Error(`${name} shows no "${rest[0]}" button`);
+    if (found.length === 0) throw new Error(`${name} shows no "${rest[0]}" button`);
+    // Last first: elements are found by position, and a click can change what comes after.
+    for (const element of found.reverse()) element.actions.byName('AXPress').perform();
+    return `pressed ${rest[0]}`;
+  }
+  if (command === 'fill') {
+    const texts = new Map();
+    for (let i = 0; i < rest.length; i += 2) texts.set(rest[i], rest[i + 1]);
+    for (const element of walk(process)) {
+      if (!['AXTextField', 'AXComboBox'].includes(attempt(() => element.role()))) continue;
+      const id = attempt(() => element.attributes.byName('AXDOMIdentifier').value());
+      if (!texts.has(id)) continue;
+      // Setting the value directly does not reach the page's own code.
+      element.focused = true; delay(0.5);
+      events.keystroke(texts.get(id)); delay(0.5);
+      texts.delete(id);
+      if (texts.size === 0) return 'filled';
+    }
+    throw new Error(`${name} shows no field ${[...texts.keys()].join(', ')}`);
   }
   if (command === 'drag') {
     const [left, top] = process.windows.byName(rest[0]).position();

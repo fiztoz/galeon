@@ -243,8 +243,9 @@ Windows `.exe` installer, and unsigned Linux `.deb` / AppImage bundles and
 attaches them to a GitHub Release. Don't ship by running a local script and
 pasting a file somewhere; tag it and let CI produce the artifact. A notarized
 release is then installed and updated on fresh machines by `release-check.yml`,
-which reads the words on screen: when you reword the welcome title or the update
-notice, change `scripts/release-check/` too.
+which reads the words on screen: when you reword the welcome title, the update notice
+or the file pane buttons, or rename the S3 form's field ids, change
+`scripts/release-check/` too.
 
 ### Reality check (macOS)
 

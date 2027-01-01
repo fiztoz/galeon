@@ -72,6 +72,12 @@ check 'It quits' quit_app
 limit 20 open "$APP" &
 check 'It opens again without asking' within 120 shows 'Welcome to Galeon'
 quit_app
+
+heading "File transfer on macOS"
+used_settings "$DATA" "$LOCAL"
+limit 20 open "$APP" &
+transfer_check 5-transfer
+check 'It quits' quit_app
 check 'Nothing crashed' no_crashes
 
 if [ -z "$FROM" ]; then
@@ -88,13 +94,13 @@ ditto old/volume/Galeon.app "$APP"; limit 30 hdiutil detach "$PWD/old/volume" >/
 used_settings "$DATA"
 check "Version ${FROM#v} is installed" version_is "${FROM#v}"
 limit 20 open "$APP" &
-check "It offers $VERSION by itself" within 120 shows "Galeon $VERSION is available." || { shot 5-offer; ui read galeon; exit 1; }
-shot 5-offer
+check "It offers $VERSION by itself" within 120 shows "Galeon $VERSION is available." || { shot 6-offer; ui read galeon; exit 1; }
+shot 6-offer
 BEFORE=$(process)
 ui press galeon Update
 within 240 finished_downloading
-check 'The update downloads and passes its signature check' shows 'Restart now' || { shot 6-ready; ui read galeon; exit 1; }
-shot 6-ready
+check 'The update downloads and passes its signature check' shows 'Restart now' || { shot 7-ready; ui read galeon; exit 1; }
+shot 7-ready
 ui press galeon 'Restart now'
 reopened() { local now; now=$(process); [ -n "$now" ] && [ "$now" != "$BEFORE" ]; }
 check 'It restarts by itself' within 60 reopened
@@ -103,7 +109,7 @@ same_as_published() { [ -n "$PUBLISHED" ] && [ "$(identity)" = "$PUBLISHED" ]; }
 check 'It is the same app as in the published DMG' same_as_published
 check 'The signature is intact' intact
 check 'Gatekeeper accepts it as notarized' notarized
-sleep 10; shot 7-updated
+sleep 10; shot 8-updated
 still_open() { running && shows Settings && ! shows 'Welcome to Galeon' && ! shows 'is available.'; }
 check 'The new version stays open and offers nothing else' still_open
 check 'Settings survived the update' kept_settings "$DATA"

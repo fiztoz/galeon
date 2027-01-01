@@ -1,7 +1,7 @@
 name: Release check
 
-# Tests the public files of a release the way people meet them: a new install, then
-# an in-app update from the version before. release.yml calls it after publishing;
+# Tests the public files of a release the way people meet them: a new install, a file
+# sent to an S3 server and back, then an in-app update from the version before. release.yml calls it after publishing;
 # run it by hand to test a release again. It only reads, so a failure changes nothing:
 # the release stays public and the feed still offers it (docs/RELEASE_MACOS.md).
 on:
@@ -48,11 +48,14 @@ jobs:
       matrix:
         os: [macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Start a storage server to transfer files with
+        shell: bash
+        run: bash scripts/release-check/storage.sh
       - name: Install, open and update Galeon
         env:
           TAG: ${{ inputs.tag }}
@@ -73,6 +76,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Start a storage server to transfer files with
+        shell: bash
+        run: bash scripts/release-check/storage.sh
       - name: Install, open and update Galeon
         shell: powershell
         env:
@@ -99,6 +105,9 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -o Acquire::Retries=3 -qqy \
             xvfb xdotool openbox imagemagick libfuse2t64 at-spi2-core python3-gi gir1.2-atspi-2.0
+      - name: Start a storage server to transfer files with
+        shell: bash
+        run: bash scripts/release-check/storage.sh
       - name: Install, open and update Galeon
         env:
           TAG: ${{ inputs.tag }}

@@ -40,6 +40,11 @@ mkdir -p "$(dirname "$APP")"; cp "new/$IMAGE" "$APP"; chmod +x "$APP"
 "$APP" > appimage.log 2>&1 &
 check 'The AppImage opens to the welcome screen' within 60 shows 'Welcome to Galeon'
 shot 2-appimage; close_app
+
+heading "File transfer on Linux"
+used_settings "$DATA" "$LOCAL"
+"$APP" > transfer.log 2>&1 &
+transfer_check 3-transfer; close_app
 check 'Nothing crashed' no_crashes
 
 if [ -z "$FROM" ]; then
@@ -54,20 +59,20 @@ rm -rf "$DATA" "$HOME/.local/share/com.fizto.galeon" "$HOME/.cache/com.fizto.gal
 used_settings "$DATA"
 cp "old/$OLD" "$APP"; chmod +x "$APP"
 "$APP" > update.log 2>&1 &
-check "It offers $VERSION by itself" within 60 shows "Galeon $VERSION is available." || { shot 3-offer; ui read galeon; cat update.log; exit 1; }
-shot 3-offer
+check "It offers $VERSION by itself" within 60 shows "Galeon $VERSION is available." || { shot 4-offer; ui read galeon; cat update.log; exit 1; }
+shot 4-offer
 BEFORE=$(process)
 ui press galeon Update
 within 240 finished_downloading
-check 'The update downloads and passes its signature check' shows 'Restart now' || { shot 4-ready; ui read galeon; cat update.log; exit 1; }
-shot 4-ready
+check 'The update downloads and passes its signature check' shows 'Restart now' || { shot 5-ready; ui read galeon; cat update.log; exit 1; }
+shot 5-ready
 same_as_published() { [ "$(digest "$APP")" = "$(digest "new/$IMAGE")" ]; }
 check 'The file is now the published AppImage' same_as_published
 check 'It can still be opened' test -x "$APP"
 ui press galeon 'Restart now'
 reopened() { local now; now=$(process); [ -n "$now" ] && [ "$now" != "$BEFORE" ]; }
 check 'It restarts by itself' within 60 reopened
-sleep 10; shot 5-updated
+sleep 10; shot 6-updated
 still_open() { running && shows Settings && ! shows 'Welcome to Galeon' && ! shows 'is available.'; }
 check 'The new version stays open and offers nothing else' still_open
 check 'Settings survived the update' kept_settings "$DATA"

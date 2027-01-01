@@ -51,11 +51,12 @@ Gatekeeper or bypass a malware/damaged-app warning. See
    latest stable release. A notarized build then updates the in-app update feed and the
    [download links](#download-links).
 6. Wait for **Check the published release**, the last job of the same run. On fresh
-   GitHub machines it downloads the public files, installs and opens Galeon, then lets
-   the version before it update itself: on macOS (Apple silicon and Intel, through
-   Gatekeeper), Windows and Linux. Screenshots are attached to the run.
-7. Connect to real storage once with the new version. The check stops at the welcome
-   screen and never signs in to anything.
+   GitHub machines it downloads the public files, installs and opens Galeon, sends a file
+   to a throwaway S3 server and fetches it back, then lets the version before it update
+   itself: on macOS (Apple silicon and Intel, through Gatekeeper), Windows and Linux.
+   Screenshots are attached to the run.
+7. Open one of your own saved connections with the new version. The check covers S3 over
+   plain HTTP on the same machine, not TLS, the other protocols or a saved password.
 
 **If the check fails,** the release is already public and installed copies are being
 offered it. Read the failed line and its screenshot first:

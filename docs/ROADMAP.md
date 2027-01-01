@@ -122,10 +122,9 @@ Stability and UX good enough to publish.
   under OFL in `public/fonts/`; CSP now allows no external host at all
 - ✅ Native macOS smoke pass (2026-09-17): a local debug app bundle loaded the
   embedded UI, connected to MinIO through real IPC, and uploaded/downloaded a
-  fixture with identical SHA-256. Since 1.0.0-alpha.15 the release check installs and
-  opens each notarized release on fresh macOS, Windows and Linux machines. A real
-  transfer from a fresh install on Windows and Linux remains open; see
-  [TEST_INFRA.md](TEST_INFRA.md).
+  fixture with identical SHA-256. The release check now does the same with each notarized
+  release, on fresh macOS, Windows and Linux machines; see
+  [RELEASE_MACOS.md](RELEASE_MACOS.md#release-checklist).
 - ✅ Drag **between** the panes (1.0.0-alpha.4). In-app drags use custom MIME types
   (`application/x-galeon-local-paths` / `application/x-galeon-remote-keys`); drop
   targets only `preventDefault` when that MIME is present, so Finder/Explorer OS
