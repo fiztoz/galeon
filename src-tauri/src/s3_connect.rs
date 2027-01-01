@@ -316,6 +316,11 @@ pub fn format_connect_error(prefix: &str, err: impl std::fmt::Display) -> String
     }
 }
 
+/// Signing region when neither the connection nor `AWS_REGION` names one.
+/// MinIO and most S3-compatible servers accept it, so the form calls the
+/// region optional for them.
+pub(crate) const FALLBACK_S3_REGION: &str = "us-east-1";
+
 /// Inputs for building an OpenDAL S3 service.
 #[derive(Clone, Debug)]
 pub struct S3ConnectParams {
@@ -359,8 +364,9 @@ pub fn configure_s3_service(params: S3ConnectParams) -> Result<(S3, ConfiguredS3
         params.bucket,
     )?;
 
-    let mut builder = S3::default();
-    builder = builder.bucket(&bucket);
+    let mut builder = S3::default()
+        .bucket(&bucket)
+        .default_region(FALLBACK_S3_REGION);
 
     if let Some(ref ep) = endpoint {
         builder = builder.endpoint(ep);
@@ -436,6 +442,24 @@ pub async fn open_s3_operator(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_connection_without_a_region_can_be_built() {
+        let (builder, configured) = configure_s3_service(S3ConnectParams {
+            endpoint: Some("http://127.0.0.1:9000".into()),
+            region: Some(" ".into()),
+            access_key: Some("key".into()),
+            secret_key: Some("secret".into()),
+            bucket: Some("bucket".into()),
+            use_virtual_host_style: None,
+            storage_class: None,
+            danger_disable_ssl_verification: None,
+        })
+        .unwrap();
+        Operator::new(builder).expect("the region is optional");
+        // The saved profile keeps the field the way the user left it.
+        assert_eq!(configured.region, None);
+    }
 
     #[test]
     fn clean_strips_bom_quotes_and_zwsp() {
